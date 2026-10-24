@@ -5,8 +5,9 @@ const MAX_LIVES = 5;
 const LIFE_MS = 20 * 60 * 1000;            // one life back every 20 minutes
 const REFILL_PRICE = 300;                   // coins to refill all lives
 const KEEP_CHARGING_PRICE = 100;            // coins for +25% battery after running out
+const TUTORIAL_LEVELS = 2;                  // the first levels teach the rules: their battery never drains
 const PU_TYPES = ["hint", "reset", "powerbank", "freeze", "bomb"];
-const PU_UNLOCK = { hint: 1, reset: 1, powerbank: 2, bomb: 3, freeze: 5 };   // level number that unlocks it
+const PU_UNLOCK = { hint: 1, reset: 1, powerbank: 3, bomb: 4, freeze: 6 };   // level number that unlocks it
 const PU_PRICE = { hint: 120, powerbank: 100, freeze: 150, bomb: 100 };      // reset is free
 
 const soundSettings = { sfx: true, bgm: true, volume: 0.08 };  // audio.js reads this object directly
@@ -22,8 +23,13 @@ const G = {
   noAds: false,
   profile: { name: "Player", avatar: "a1" },
   settings: soundSettings,
+  event: null,               // Charge Rush progress (event.js)
+  daily: { last: "", streak: 0 },
+  missions: null,            // today's mission progress (meta.js)
+  seen: {},                  // first-time help already shown (tutorial.js): tutorial, l2, phones, tall, pu-<type>
   savedAt: 0,
 };
+const LEVEL_SET = 4;         // bump when LEVELS is regenerated: star progress from another set is dropped
 
 /* ── derived values ── */
 function totalStars() { return Object.values(G.stars).reduce((a, b) => a + b, 0); }
@@ -47,6 +53,7 @@ function tickLives() {
   }
 }
 function loseLife() {
+  sfx("heart");
   if (G.lives >= MAX_LIVES) G.lifeAt = Date.now();
   G.lives = Math.max(0, G.lives - 1);
   save();
@@ -81,7 +88,7 @@ function awardLevel(i, battery) {
 function snapshot() {
   return {
     v: 2, coins: G.coins, lives: G.lives, lifeAt: G.lifeAt, xp: G.xp, stars: G.stars, pu: G.pu,
-    lang: G.lang, noAds: G.noAds, profile: G.profile,
+    lang: G.lang, noAds: G.noAds, profile: G.profile, event: G.event, daily: G.daily, missions: G.missions, seen: G.seen, lvset: LEVEL_SET,
     settings: { sfx: soundSettings.sfx, bgm: soundSettings.bgm, volume: soundSettings.volume },
     savedAt: Date.now(),
   };
@@ -107,7 +114,12 @@ function applySaved(d) {
     G.stars = {};
     for (const k in d.stars) { const s = num(d.stars[k], 0); if (s > 0) G.stars[k] = Math.min(3, s); }
   }
+  if (d.lvset !== LEVEL_SET) G.stars = {};   // a different level set: start the new levels from 1
   if (d.pu) for (const k in G.pu) G.pu[k] = Math.max(0, num(d.pu[k], G.pu[k]));
+  if (d.event && typeof d.event.id === "string") G.event = d.event;
+  if (d.daily && typeof d.daily.last === "string") G.daily = { last: d.daily.last, streak: num(d.daily.streak, 0) };
+  if (d.missions && typeof d.missions.day === "string") G.missions = d.missions;
+  if (d.seen && typeof d.seen === "object") G.seen = { ...G.seen, ...d.seen };
   if (d.lang === "en" || d.lang === "ar") G.lang = d.lang;
   G.noAds = !!d.noAds;
   if (d.profile) {

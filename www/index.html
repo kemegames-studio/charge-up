@@ -11,10 +11,7 @@
 <div id="app">
 
   <!-- ═══ SPLASH ═══ -->
-  <section id="scr-keme" class="screen active">
-    <img class="keme-logo" src="img/splash/keme.png" alt="Keme Games">
-  </section>
-  <section id="scr-splash" class="screen bg-electric">
+  <section id="scr-splash" class="screen bg-electric active">
     <div class="splash-stack">
       <img class="splash-logo" src="img/ui/logo.webp" alt="Charge Up">
       <img class="splash-sparky" src="img/sparky/wave.webp" alt="">
@@ -34,8 +31,25 @@
       <button class="round-btn" id="btnSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><use href="#i-gear"/></svg></button>
     </header>
     <div class="home-main">
-      <img class="home-logo" src="img/ui/logo.webp" alt="Charge Up">
-      <div class="home-hero"><img class="home-sparky" src="img/sparky/wave.webp" alt=""></div>
+      <button class="ev-bar" id="eventBar">
+        <span class="ev-title"><img src="img/meta/token.webp" alt=""><b>CHARGE RUSH</b></span>
+        <span class="ev-line">
+          <span class="ev-track"><span class="ev-fill" id="evFill"></span><span class="ev-count" id="evCount"></span></span>
+          <span class="ev-prize" id="evPrize"><img alt=""><b></b></span>
+        </span>
+        <span class="ev-timer"><img src="img/meta/stopwatch.webp" alt=""><span id="evTimer"></span></span>
+      </button>
+      <div class="home-hero">
+        <img class="home-sparky" src="img/sparky/wave.webp" alt="">
+        <div class="floats left">
+          <button class="float" id="fMissions"><img src="img/meta/missions.webp" alt=""><span class="f-label" data-t="missions">MISSIONS</span><i class="dot"></i></button>
+          <button class="float" id="fDaily"><img src="img/meta/daily.webp" alt=""><span class="f-label" data-t="daily">DAILY</span><i class="dot"></i></button>
+        </div>
+        <div class="floats right">
+          <button class="float" id="fOffer"><img src="img/meta/offer.webp" alt=""><span class="f-label" id="offerTimer"></span></button>
+          <button class="float" id="fNoAds"><img src="img/meta/noads.webp" alt=""><span class="f-label" data-t="noAds">NO ADS</span></button>
+        </div>
+      </div>
       <div class="home-actions">
         <button class="pill green xl" id="btnPlay"><svg class="ic-play" viewBox="0 0 24 24"><use href="#i-play"/></svg><span id="playLabel">LEVEL 1</span></button>
         <button class="pill blue md" id="btnAllLevels" data-t="allLevels">ALL LEVELS</button>
@@ -50,7 +64,7 @@
       <div class="plaque" data-t="allLevels">ALL LEVELS</div>
       <div class="pill-counter"><img src="img/icons/star.webp" alt=""><b id="starsVal2">0</b></div>
     </header>
-    <div class="scroll"><div class="level-grid" id="levelGrid"></div></div>
+    <div class="scroll map-scroll" id="mapScroll"><div class="level-map" id="levelGrid"></div></div>
   </section>
 
   <!-- ═══ GAME ═══ -->
@@ -65,9 +79,10 @@
       <span class="battery-pct" id="batteryPct">100%</span>
       <i class="battery-ice"></i>
     </div>
-    <div class="tip" id="gameTip"></div>
+    <div class="tip-row"><div class="tip" id="gameTip"></div><span class="fill-chip" id="fillChip"></span></div>
     <div class="board-wrap">
       <div class="board-frame"><div class="board-inner"><canvas id="board"></canvas></div></div>
+      <div class="coach" id="coach"><img src="img/sparky/point.webp" alt=""><p id="coachText"></p></div>
     </div>
     <div class="pu-tray" id="puTray">
       <button class="pu" data-pu="hint"><img src="img/pu/hint.webp" alt=""><span class="pu-badge"></span></button>
@@ -128,6 +143,7 @@
       <span class="offer-text"><b data-t="keepCharging">KEEP CHARGING</b><small data-t="keepChargingSub"></small></span>
       <span class="offer-cost" id="keepCost"></span>
     </button>
+    <p class="lose-tip" id="loseTip"></p>
     <p class="pop-note" data-t="lifeLost"></p>
     <div class="pop-actions">
       <button class="round-btn" id="btnLoseHome" aria-label="Home"><svg viewBox="0 0 24 24"><use href="#i-home"/></svg></button>
@@ -164,6 +180,15 @@
     <button class="pill green lg coin-price" id="btnBuy"><span data-t="buy">BUY</span><i><img src="img/icons/coin.webp" alt=""><b id="buyPrice">0</b></i></button>
   </div>
 
+  <div class="popup" id="pop-newpu">
+    <div class="ribbon" data-t="newPu">NEW POWER-UP!</div>
+    <div class="buy-icon"><img id="newPuIcon" alt=""></div>
+    <p class="newpu-name" id="newPuName"></p>
+    <p class="pop-line" id="newPuDesc"></p>
+    <p class="pop-note" id="newPuOwned"></p>
+    <button class="pill green lg" id="btnNewPu" data-t="gotIt">GOT IT</button>
+  </div>
+
   <div class="popup" id="pop-settings">
     <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
     <div class="ribbon blue" data-t="settings">SETTINGS</div>
@@ -194,6 +219,47 @@
     <button class="pill green md" data-close data-t="ok">OK</button>
   </div>
 
+  <div class="popup" id="pop-event">
+    <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+    <div class="ribbon yellow">CHARGE RUSH</div>
+    <p class="pop-line" data-t="eventInfo"></p>
+    <p class="pop-note" id="evPopTimer"></p>
+    <div class="ev-list" id="evList"></div>
+  </div>
+
+  <div class="popup" id="pop-daily">
+    <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+    <div class="ribbon blue" data-t="dailyRewards">DAILY REWARDS</div>
+    <div class="daily-grid" id="dailyGrid"></div>
+    <button class="pill green lg" id="btnClaimDaily" data-t="claim">CLAIM</button>
+    <p class="pop-note" id="dailyNote"></p>
+  </div>
+
+  <div class="popup" id="pop-missions">
+    <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+    <div class="ribbon blue" data-t="dailyMissions">DAILY MISSIONS</div>
+    <div class="mission-list" id="missionList"></div>
+    <div class="mission-bonus" id="missionBonus"></div>
+    <p class="pop-note" id="missionTimer"></p>
+  </div>
+
+  <div class="popup" id="pop-offer">
+    <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+    <div class="ribbon red" data-t="limitedOffer">LIMITED OFFER</div>
+    <img class="pop-hero" src="img/meta/offer.webp" alt="">
+    <div class="bundle" id="offerContents"></div>
+    <p class="pop-note" id="offerPopTimer"></p>
+    <button class="pill green lg price" data-money><s>$9.99</s> $2.99</button>
+  </div>
+
+  <div class="popup" id="pop-noads">
+    <button class="close-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+    <div class="ribbon blue" data-t="noAdsBundle">NO ADS BUNDLE</div>
+    <img class="pop-hero" src="img/meta/noads.webp" alt="">
+    <div class="bundle" id="noAdsContents"></div>
+    <button class="pill green lg price" data-money>$4.99</button>
+  </div>
+
   <div class="toast" id="toast"></div>
   <canvas id="fx"></canvas>
 </div>
@@ -220,9 +286,11 @@
 <script src="js/data.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/state.js"></script>
+<script src="js/event.js"></script>
+<script src="js/meta.js"></script>
 <script src="js/audio.js"></script>
-<script src="js/solver.js"></script>
 <script src="js/game.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/shop.js"></script>
 <script src="js/ranks.js"></script>

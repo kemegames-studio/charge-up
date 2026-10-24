@@ -8,6 +8,8 @@ const Ranks = {
     fetchLeaderboard((rows, myUid, online) => {
       if (UI.current !== "ranks") return;
       body.innerHTML = this.html(rows.slice(0, 50), myUid, online);
+      const retry = body.querySelector(".rank-retry");
+      if (retry) retry.addEventListener("click", () => this.render());
     });
   },
 
@@ -16,7 +18,7 @@ const Ranks = {
     let h = '<div class="podium">';
     top.forEach((p, i) => {
       const place = [2, 1, 3][i];
-      h += '<div class="pod p' + place + '">' +
+      h += '<div class="pod p' + place + (p ? "" : " empty") + '">' +
         (place === 1 ? '<svg class="crown" viewBox="0 0 24 24"><use href="#i-crown"/></svg>' : "") +
         '<div class="av-ring">' + (p ? avatarHtml(p.avatar) : "") + "</div>" +
         '<span class="pod-name">' + (p ? esc(p.uid === myUid ? t("you") : p.name) : "—") + "</span>" +
@@ -30,7 +32,7 @@ const Ranks = {
         '<span class="xp">' + p.xp.toLocaleString() + " " + t("xp") + "</span></div>";
     });
     h += "</div>";
-    if (!online) h += '<p class="rank-note">' + t("offline") + "</p>";
+    if (!online) h += '<p class="rank-note">' + t("offline") + '</p><button class="pill blue rank-retry">' + t("retry") + "</button>";
     return h;
   },
 };

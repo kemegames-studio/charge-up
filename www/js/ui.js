@@ -4,7 +4,7 @@ const AVATAR_KEYS = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "s1", "s2",
 const avatarKey = (key) => (AVATAR_KEYS.includes(key) ? key : "a1");   // "default" and 1.x emoji avatars show a1
 
 const UI = {
-  current: "keme",
+  current: "splash",
   popup: null,
   pausedByPopup: false,
   toastTimer: 0,
@@ -13,6 +13,7 @@ const UI = {
     document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === "scr-" + id));
     if (this.current === "game" && id !== "game") { clearInterval(Play.timer); Play.paused = true; }
     this.current = id;
+    if (id !== "splash") setMusic(id === "game" ? "game" : "home");
     document.body.classList.toggle("nav-on", NAV_SCREENS.includes(id));
     document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("sel", b.dataset.tab === id));
     if (id === "home") this.refreshHome();
@@ -28,6 +29,7 @@ const UI = {
     this.popup = id;
     document.getElementById("pop-" + id).classList.add("on");
     document.getElementById("scrim").classList.add("on");
+    if (!["win", "lose"].includes(id)) sfx("open");
     if (this.current === "game" && !Play.paused && !Play.won && !Play.over) { pauseGame(true); this.pausedByPopup = true; }
   },
   close(swapping) {
@@ -35,6 +37,7 @@ const UI = {
     document.getElementById("pop-" + this.popup).classList.remove("on");
     this.popup = null;
     if (swapping) return;
+    sfx("close");
     document.getElementById("scrim").classList.remove("on");
     if (this.pausedByPopup) { this.pausedByPopup = false; if (this.current === "game") pauseGame(false); }
   },
@@ -60,31 +63,164 @@ const UI = {
   refreshHome() {
     document.getElementById("playLabel").textContent = t("level", { n: currentLevel() + 1 });
     setAvatar(document.querySelector("#homeAvatar"), G.profile.avatar);
+    this.paintEvent(eventView(true), true);
+    this.refreshFloats();
+    setTimeout(() => this.revealEvent(), 450);
+    if (dailyState().canClaim && !this.dailyShown) { this.dailyShown = true; setTimeout(() => { if (this.current === "home" && !this.popup) this.openDaily(); }, 900); }
   },
 
-  buildLevels() {
-    const grid = document.getElementById("levelGrid");
-    const cur = currentLevel();
-    grid.innerHTML = "";
-    LEVELS.forEach((L, i) => {
-      const b = document.createElement("button");
-      const stars = G.stars[i] || 0;
-      const open = isUnlocked(i);
-      b.className = "lvl " + (stars ? "done" : open ? "current" : "locked");
-      if (open) {
-        b.innerHTML = '<span class="lvl-num">' + (i + 1) + "</span>" + (stars
-          ? '<span class="lvl-stars">' + [1, 2, 3].map((s) => '<img src="img/icons/star.webp" class="' + (s <= stars ? "" : "off") + '" alt="">').join("") + "</span>"
-          : "");
-        b.onclick = () => startLevel(i);
-      } else {
-        b.innerHTML = '<svg viewBox="0 0 24 24"><use href="#i-lock"/></svg>';
-        b.onclick = () => this.toast(t("level", { n: cur + 1 }));
+  /* ── Charge Rush bar ── */
+  paintEvent(v, instant) {
+    const bar = document.getElementById("eventBar"), fill = document.getElementById("evFill");
+    bar.classList.toggle("rest", !v.phase.active);
+    if (instant) fill.style.transition = "none";
+    fill.style.width = (v.phase.active ? v.pct : 0) + "%";
+    if (instant) { void fill.offsetWidth; fill.style.transition = ""; }
+    document.getElementById("evCount").textContent = v.phase.active ? Math.min(v.stars, v.current.target) + "/" + v.current.target : "";
+    const prize = document.getElementById("evPrize");
+    prize.querySelector("img").src = rewardIcon(v.current.reward);
+    prize.querySelector("b").textContent = rewardTag(v.current.reward);
+    document.getElementById("evTimer").textContent = v.phase.active ? fmtCountdown(v.phase.msLeft) : t("nextEvent", { t: fmtCountdown(v.phase.msLeft) });
+  },
+  /* Replays stars won since Home was last shown: fill, pop each prize reached (already granted), next goal. */
+  revealEvent() {
+    if (this.current !== "home") return;
+    const shown = eventView(true), real = eventView(false);
+    if (!real.phase.active || real.stars <= shown.stars) return;
+    const steps = [];
+    for (let i = shown.claimed; i < real.claimed; i++) steps.push(milestone(i));
+    let k = 0;
+    const next = () => {
+      if (k < steps.length) {
+        document.getElementById("evFill").style.width = "100%";
+        document.getElementById("evCount").textContent = steps[k].target + "/" + steps[k].target;
+        setTimeout(() => {
+          const prize = document.getElementById("evPrize");
+          prize.classList.remove("pop"); void prize.offsetWidth; prize.classList.add("pop");
+          sfx("chest");
+          this.toast(t("eventGained") + ": " + rewardText(steps[k].reward));
+          k++;
+          G.event.shownClaimed = steps[k - 1].index + 1;
+          setTimeout(() => { this.paintEvent(eventView(true), true); next(); }, 900);
+        }, 750);
+        return;
       }
-      if (L.moveEvery && open) b.insertAdjacentHTML("beforeend", '<i class="hard-dot"><svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg></i>');
-      grid.appendChild(b);
+      markEventShown();
+      this.paintEvent(eventView(false), false);
+      this.refreshCounters();
+    };
+    next();
+  },
+  openEvent() {
+    const v = eventView(false);
+    document.getElementById("evPopTimer").textContent = v.phase.active ? t("eventEnds", { t: fmtCountdown(v.phase.msLeft) }) : t("nextEvent", { t: fmtCountdown(v.phase.msLeft) });
+    let h = "";
+    for (let i = 0; i < Math.max(10, v.claimed + 2); i++) {
+      const m = milestone(i), cls = i < v.claimed ? "done" : i === v.claimed ? "cur" : "";
+      h += '<div class="ev-item ' + cls + '"><span class="tg"><img src="img/icons/star.webp" alt="">' + m.target + "</span>" +
+        '<span class="chips">' + rewardChips(m.reward) + '</span><span class="st">' + (i < v.claimed ? "✓" : "") + "</span></div>";
+    }
+    const list = document.getElementById("evList");
+    list.innerHTML = h;
+    this.open("event");
+    const cur = list.querySelector(".cur");
+    if (cur) cur.scrollIntoView({ block: "center" });
+  },
+
+  /* ── floating buttons ── */
+  refreshFloats() {
+    document.getElementById("fMissions").classList.toggle("badge", missionsBadge());
+    document.getElementById("fDaily").classList.toggle("badge", dailyState().canClaim);
+    const offer = offerPhase();
+    document.getElementById("fOffer").hidden = !offer.active;
+    document.getElementById("offerTimer").textContent = fmtCountdown(offer.msLeft);
+    document.getElementById("fNoAds").hidden = G.noAds;
+  },
+  openDaily() {
+    const st = dailyState();
+    document.getElementById("dailyGrid").innerHTML = DAILY_REWARDS.map((r, i) => {
+      const got = i < st.day || (!st.canClaim && i === st.day), today = st.canClaim && i === st.day;
+      return '<div class="dday' + (i === 6 ? " d7" : "") + (got ? " got" : "") + (today ? " today" : "") + '"><b>' + t("day", { n: i + 1 }) + "</b>" +
+        '<img src="' + rewardIcon(r) + '" alt=""><span>' + (rewardTag(r) || (r.chest ? "" : "+")) + "</span></div>";
+    }).join("");
+    const btn = document.getElementById("btnClaimDaily");
+    btn.disabled = !st.canClaim;
+    btn.textContent = st.canClaim ? t("claim") : t("claimed");
+    document.getElementById("dailyNote").textContent = st.canClaim ? "" : t("dailyBack", { n: (st.day + 1) % 7 + 1 });
+    this.open("daily");
+  },
+  openMissions() {
+    const list = todaysMissions();
+    document.getElementById("missionList").innerHTML = list.map((m) => {
+      const n = Math.min(G.missions.prog[m.id] || 0, m.n), claimed = G.missions.claimed[m.id];
+      const btn = claimed ? '<button class="pill blue sm mgo" disabled>✓</button>'
+        : n >= m.n ? '<button class="pill green sm mgo" data-claim="' + m.id + '">' + t("claim") + "</button>"
+        : '<span class="chip mgo"><img src="img/icons/coin.webp" alt="">' + m.coins + "</span>";
+      return '<div class="mrow"><span class="mt">' + t("m_" + m.id, { n: m.n }) + " (" + n + "/" + m.n + ")</span>" + btn +
+        '<span class="mbar"><i style="width:' + (n / m.n) * 100 + '%"></i></span></div>';
+    }).join("");
+    const all = list.every((m) => G.missions.claimed[m.id]);
+    document.getElementById("missionBonus").innerHTML = G.missions.bonus ? ""
+      : '<button class="pill ' + (all ? "green" : "blue") + ' md" id="btnMissionBonus"' + (all ? "" : " disabled") + ">" +
+        '<img src="img/icons/gift.webp" alt="" style="width:7cqw;height:7cqw">' + (all ? t("claim") : t("bonusChest")) + "</button>";
+    document.getElementById("missionTimer").textContent = t("resetsIn", { t: fmtCountdown(msToMidnight()) });
+    document.querySelectorAll("[data-claim]").forEach((b) => b.addEventListener("click", () => {
+      const m = claimMission(b.dataset.claim);
+      if (m) { sfx("reward"); this.toast("+" + m.coins + " " + t("coins").toLowerCase()); this.refreshCounters(); this.refreshFloats(); this.openMissions(); }
+    }));
+    const bonus = document.getElementById("btnMissionBonus");
+    if (bonus) bonus.addEventListener("click", () => {
+      const r = claimMissionBonus();
+      if (r) { sfx("chest"); this.toast(t("reward") + ": " + rewardText(r)); this.refreshCounters(); this.refreshFloats(); this.openMissions(); }
     });
-    const curEl = grid.children[cur];
-    if (curEl) requestAnimationFrame(() => curEl.scrollIntoView({ block: "center" }));
+    if (this.popup !== "missions") this.open("missions");
+  },
+  openOffer() {
+    const offer = offerPhase();
+    document.getElementById("offerContents").innerHTML = rewardChips({ coins: 2000, pu: { hint: 3, bomb: 3, powerbank: 2, freeze: 2 } });
+    document.getElementById("offerPopTimer").textContent = t("offerEnds", { t: fmtCountdown(offer.msLeft) });
+    this.open("offer");
+  },
+  openNoAds() {
+    document.getElementById("noAdsContents").innerHTML = '<span class="chip"><img src="img/meta/noads.webp" alt="">' + t("noAdsItem") + "</span>" +
+      rewardChips({ coins: 1000, pu: { hint: 2, bomb: 2, powerbank: 2, freeze: 2 } });
+    this.open("noads");
+  },
+
+  /* All levels as a map: one illustrated section per world, levels on a snake path (3 per row). */
+  buildLevels() {
+    const map = document.getElementById("levelGrid");
+    const cur = currentLevel();
+    const ROW = 25, TOP = 34, X = [22, 50, 78];   // cqw: row height, room for the banner, column centres
+    let html = "";
+    for (let w = 0; w < WORLDS.length; w++) {
+      const first = w * WORLD_SIZE, count = Math.min(WORLD_SIZE, LEVELS.length - first);
+      const rows = Math.ceil(count / 3), height = TOP + rows * ROW + 6;
+      const pos = (j) => { const r = Math.floor(j / 3), c = j % 3; return { x: X[r % 2 ? 2 - c : c], y: TOP + r * ROW + ROW / 2 }; };
+      let inner = '<div class="world-banner"><small>' + t("world", { n: w + 1 }) + "</small><b>" + WORLDS[w] + "</b></div>";
+      for (let j = 0; j + 1 < count; j++) {           // dotted path to the next level
+        const p = pos(j), q = pos(j + 1), lit = isUnlocked(first + j + 1);
+        for (const f of [0.3, 0.5, 0.7]) inner += '<i class="mdot' + (lit ? "" : " off") + '" style="left:' + (p.x + (q.x - p.x) * f) + "cqw;top:" + (p.y + (q.y - p.y) * f) + 'cqw"></i>';
+      }
+      for (let j = 0; j < count; j++) {
+        const i = first + j, L = LEVELS[i], p = pos(j), stars = G.stars[i] || 0, open = isUnlocked(i);
+        const cls = (stars ? "done" : open ? "current" : "locked") + (L.hard ? " hard" : "");
+        let body = open ? '<span class="num">' + (i + 1) + "</span>" : '<svg viewBox="0 0 24 24"><use href="#i-lock"/></svg>';
+        if (stars) body += '<span class="mstars">' + [1, 2, 3].map((k) => '<img src="img/icons/star.webp" class="' + (k <= stars ? "" : "off") + '" alt="">').join("") + "</span>";
+        if (i === cur && !stars) body += '<img class="pin" src="img/board/phone-full.webp" alt="">';
+        if (L.hard && !stars) body += '<span class="hard-tag">' + t("hard") + "</span>";
+        inner += '<button class="mnode ' + cls + '" data-level="' + i + '" style="left:' + p.x + "cqw;top:" + p.y + 'cqw">' + body + "</button>";
+      }
+      const locked = !isUnlocked(first);
+      html += '<section class="world' + (locked ? " locked-world" : "") + '" style="height:' + height + "cqw;background-image:url(img/worlds/world-" + (w + 1) + '.webp)">' + inner + "</section>";
+    }
+    map.innerHTML = html;
+    map.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => {
+      const i = +b.dataset.level;
+      if (isUnlocked(i)) startLevel(i); else this.toast(t("level", { n: cur + 1 }));
+    }));
+    const node = map.querySelector('[data-level="' + cur + '"]');
+    if (node) requestAnimationFrame(() => node.scrollIntoView({ block: "center" }));
   },
 
   /* ── end of level ── */
@@ -93,15 +229,17 @@ const UI = {
     stars.forEach((s, i) => {
       s.classList.remove("pop");
       s.classList.toggle("off", i >= reward.stars);
-      if (i < reward.stars) setTimeout(() => { s.classList.add("pop"); sfx("connect"); }, 350 + i * 260);
+      if (i < reward.stars) setTimeout(() => { s.classList.add("pop"); sfx("star", 1 + i * 0.12); }, 350 + i * 260);
     });
     document.getElementById("winBattery").textContent = t("batteryLeft", { n: battery });
     document.getElementById("winRewards").innerHTML =
       '<span class="reward-chip"><img src="img/icons/coin.webp" alt="">+' + reward.coins + "</span>" +
-      '<span class="reward-chip xp">+' + reward.xp + " " + t("xp") + "</span>";
+      '<span class="reward-chip xp">+' + reward.xp + " " + t("xp") + "</span>" +
+      (reward.event && reward.event.gained ? '<span class="reward-chip"><img src="img/meta/token.webp" alt="">+' + reward.event.gained + "</span>" : "");
     this.refreshCounters();
     this.open("win");
     confetti();
+    setTimeout(() => sfx("coins"), 1300);
   },
 
   showLose() {
@@ -109,6 +247,7 @@ const UI = {
     cost.innerHTML = G.pu.powerbank > 0
       ? '<img src="img/pu/powerbank.webp" alt="">1'
       : '<img src="img/icons/coin.webp" alt="">' + KEEP_CHARGING_PRICE;
+    document.getElementById("loseTip").textContent = Play.idx < 10 ? t("loseTip") : "";
     this.open("lose");
   },
 
@@ -139,7 +278,7 @@ const UI = {
       if (this.current === "game") refreshTray();
       if (this.current === "shop") Shop.render();
       this.toast("+1 " + t("pu_" + type));
-      sfx("charge");
+      sfx("purchase");
     };
     this.open("buy");
   },
@@ -207,22 +346,39 @@ const UI = {
     on("btnRefill", () => {
       if (!spend(REFILL_PRICE)) { this.toast(t("notEnough")); return; }
       G.lives = MAX_LIVES; G.lifeAt = 0; save();
-      this.close(); this.refreshCounters(); sfx("charge");
+      this.close(); this.refreshCounters(); sfx("purchase");
     });
     on("btnProfile", () => this.openProfile());
-    on("setMusic", (e) => { soundSettings.bgm = e.target.checked; save(); soundSettings.bgm ? startMusic() : stopBgm(); });
+    on("eventBar", () => this.openEvent());
+    on("fMissions", () => this.openMissions());
+    on("fDaily", () => this.openDaily());
+    on("fOffer", () => this.openOffer());
+    on("fNoAds", () => this.openNoAds());
+    on("btnClaimDaily", () => {
+      const r = claimDaily();
+      if (!r) return;
+      sfx(r.chest ? "chest" : "reward");
+      this.toast(t("reward") + ": " + rewardText(r));
+      this.refreshCounters(); this.refreshFloats(); this.openDaily();
+    });
+    document.querySelectorAll("#pop-offer [data-money], #pop-noads [data-money]").forEach((b) => b.addEventListener("click", () => this.open("info")));
+    on("setMusic", (e) => { soundSettings.bgm = e.target.checked; save(); soundSettings.bgm ? startMusic() : stopBgm(0.3); });
     on("setSound", (e) => { soundSettings.sfx = e.target.checked; save(); });
     document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => this.setLang(b.dataset.lang)));
     document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => this.close()));
     document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => this.show("home")));
     document.querySelectorAll(".nav-tab").forEach((b) => b.addEventListener("click", () => this.show(b.dataset.tab)));
     document.getElementById("scrim").addEventListener("click", () => {
-      if (["settings", "profile", "buy", "info", "nolives"].includes(this.popup)) this.close();
+      if (["settings", "profile", "buy", "info", "nolives", "event", "daily", "missions", "offer", "noads"].includes(this.popup)) this.close();
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.current === "game" && !Play.paused && !Play.won && !Play.over) { pauseGame(true); this.open("pause"); }
     });
-    setInterval(() => { if (NAV_SCREENS.includes(this.current) || this.current === "levels") this.refreshCounters(); }, 1000);
+    document.addEventListener("click", (e) => { if (e.target.closest("button, .pill-counter[id], [data-open-shop]")) sfx("tap"); }, true);
+    setInterval(() => {
+      if (NAV_SCREENS.includes(this.current) || this.current === "levels") this.refreshCounters();
+      if (this.current === "home") { const v = eventView(true); document.getElementById("evTimer").textContent = v.phase.active ? fmtCountdown(v.phase.msLeft) : t("nextEvent", { t: fmtCountdown(v.phase.msLeft) }); this.refreshFloats(); }
+    }, 1000);
   },
 };
 
@@ -265,4 +421,13 @@ function confetti() {
     });
     requestAnimationFrame(frame);
   })(t0);
+}
+
+/* Reward items as small icon chips (event track, offers). */
+function rewardChips(r) {
+  let h = "";
+  if (r.coins) h += '<span class="chip"><img src="img/icons/coin.webp" alt="">' + r.coins + "</span>";
+  for (const k in r.pu || {}) h += '<span class="chip"><img src="img/pu/' + k + '.webp" alt="">x' + r.pu[k] + "</span>";
+  if (r.lives) h += '<span class="chip"><img src="img/icons/heart.webp" alt="">' + t("fullLives") + "</span>";
+  return h;
 }

@@ -1,0 +1,90 @@
+{
+ "music-home": {
+  "frames": 4233600,
+  "rate": 44100
+ },
+ "music-game": {
+  "frames": 3763847,
+  "rate": 44100
+ },
+ "sfx/tap": {
+  "frames": 15434,
+  "rate": 44100
+ },
+ "sfx/open": {
+  "frames": 26460,
+  "rate": 44100
+ },
+ "sfx/close": {
+  "frames": 35280,
+  "rate": 44100
+ },
+ "sfx/connect": {
+  "frames": 44100,
+  "rate": 44100
+ },
+ "sfx/star": {
+  "frames": 44100,
+  "rate": 44100
+ },
+ "sfx/win": {
+  "frames": 194040,
+  "rate": 44100
+ },
+ "sfx/fail": {
+  "frames": 184919,
+  "rate": 44100
+ },
+ "sfx/heart": {
+  "frames": 97020,
+  "rate": 44100
+ },
+ "sfx/coins": {
+  "frames": 88200,
+  "rate": 44100
+ },
+ "sfx/coin": {
+  "frames": 52920,
+  "rate": 44100
+ },
+ "sfx/purchase": {
+  "frames": 79380,
+  "rate": 44100
+ },
+ "sfx/reward": {
+  "frames": 110250,
+  "rate": 44100
+ },
+ "sfx/chest": {
+  "frames": 114660,
+  "rate": 44100
+ },
+ "sfx/unlock": {
+  "frames": 136710,
+  "rate": 44100
+ },
+ "sfx/charge": {
+  "frames": 88200,
+  "rate": 44100
+ },
+ "sfx/freeze": {
+  "frames": 48429,
+  "rate": 44100
+ },
+ "sfx/blast": {
+  "frames": 70560,
+  "rate": 44100
+ },
+ "sfx/hop": {
+  "frames": 44100,
+  "rate": 44100
+ },
+ "sfx/error": {
+  "frames": 24255,
+  "rate": 44100
+ },
+ "sfx/swoosh": {
+  "frames": 52920,
+  "rate": 44100
+ }
+}

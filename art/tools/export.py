@@ -38,13 +38,15 @@ MAP: dict[str, tuple[list[str], int]] = {
     "pu/powerbank": (["powerups/powerbank", "mock/pu-powerbank"], 200),
     "pu/freeze": (["powerups/freeze", "mock/pu-freeze"], 200),
     "pu/bomb": (["powerups/bomb", "mock/pu-bomb"], 200),
+    **{f"meta/{n}": ([f"meta/{n}"], 220) for n in ["missions", "daily", "offer", "noads", "token", "stopwatch"]},
     **{f"avatars/a{i}": ([f"avatars/a{i}"], 200) for i in range(1, 9)},
     # Sparky faces as extra avatars (cut from the sparky poses by hand: wave, cheer, point, thumbs)
     **{f"avatars/s{i}": ([f"mock/avatar-{n}"], 200) for i, n in enumerate([1, 2, 5, 6], 1)},
     **{f"shop/coins-{i}": ([f"shop/coins-{i}"], 240) for i in range(1, 7)},
     **{f"board/{n}": ([f"board/{n}"], 192) for n in [
-        "charger-red", "charger-blue", "charger-green", "charger-yellow",
-        "charger-red-on", "charger-blue-on", "charger-green-on", "charger-yellow-on",
+        "charger-red", "charger-blue", "charger-green", "charger-yellow", "charger-purple", "charger-orange", "charger-pink", "charger-cyan",
+        "charger-red-on", "charger-blue-on", "charger-green-on", "charger-yellow-on", "charger-purple-on", "charger-orange-on",
+        "charger-pink-on", "charger-cyan-on",
         "phone-low", "phone-mid", "phone-full", "blocker"]},
 }
 
@@ -61,6 +63,13 @@ def main() -> None:
         out = WWW / f"{name}.webp"
         out.parent.mkdir(parents=True, exist_ok=True)
         im.save(out, "WEBP", quality=90, method=6)
+        made += 1
+    for src in sorted((ASSETS / "worlds").glob("world-*.jpg")):   # level-map backgrounds
+        im = Image.open(src).convert("RGB")
+        im.thumbnail((720, 1280), Image.LANCZOS)
+        out = WWW / "worlds" / f"{src.stem}.webp"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        im.save(out, "WEBP", quality=80, method=6)
         made += 1
     print(f"exported {made} images to {WWW}")
     if missing:

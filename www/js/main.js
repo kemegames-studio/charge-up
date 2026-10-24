@@ -1,15 +1,11 @@
-/* Boot: load the save, play the two splash screens, then open home. */
+/* Boot: load the save, show the splash, then open home (or the guided first level on a first launch). */
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const SPLASH_MS = 4000;
 
-/* Music can only start after a tap (browser autoplay rules) and once audio.js has decoded the loop. */
+/* Audio can only start after a tap (browser autoplay rules). */
 function startMusic() {
-  if (!soundSettings.bgm || typeof initAudio !== "function") return;
   initAudio();
-  let tries = 0;
-  (function go() {
-    if (bgmBuffer) startBgm();
-    else if (tries++ < 40) setTimeout(go, 250);
-  })();
+  setMusic(UI.current === "game" ? "game" : "home");
 }
 
 window.addEventListener("load", async () => {
@@ -23,13 +19,10 @@ window.addEventListener("load", async () => {
     startMusic();
   });
 
-  const sprites = loadSprites();
-  await wait(1300);
-  UI.show("splash");
+  /* The splash stays up for SPLASH_MS while the board art and fonts load behind it. */
   const fill = document.getElementById("loaderFill");
-  requestAnimationFrame(() => { fill.style.width = "65%"; });
-  await Promise.all([sprites, document.fonts ? document.fonts.ready : null, wait(900)]);
-  fill.style.width = "100%";
-  await wait(350);
-  UI.show("home");
+  fill.style.transition = "width " + (SPLASH_MS - 300) + "ms linear";
+  requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = "100%"; }));
+  await Promise.all([loadSprites(), document.fonts ? document.fonts.ready : null, wait(SPLASH_MS)]);
+  if (G.seen.tutorial || startLevel(0) === false) UI.show("home");
 });

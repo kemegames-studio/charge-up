@@ -2,5 +2,8 @@
   "appId": "com.kemegames.chargeup",
   "appName": "Charge Up",
   "webDir": "www",
-  "server": { "androidScheme": "https" }
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "SystemBars": { "hidden": true, "style": "DARK" }
+  }
 }

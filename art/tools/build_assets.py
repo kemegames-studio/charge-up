@@ -62,6 +62,11 @@ JOBS: dict[str, dict] = {
                         names=["podium", "medal-1", "medal-2", "medal-3", "row", "row-you"]),
     "avatars": dict(kind="sheet", dir="avatars", size=256, grid=(4, 2), shared_scale=True,
                     names=["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]),
+    # Home meta features (floating buttons) and the Charge Rush event token
+    "meta-icons": dict(kind="sheet", dir="meta", size=256, grid=(3, 2), grow=0.004,
+                       names=["missions", "daily", "offer", "noads", "token", "stopwatch"]),
+    # level map world backgrounds (one per world, 1080x1920)
+    **{f"world-{i}": dict(kind="bg", out=f"worlds/world-{i}.jpg") for i in range(1, 6)},
     "level-tiles": dict(kind="sheet", dir="levels", size=None, max_h=400, grid=(4, 1), grow=0.004,
                         names=["tile-done", "tile-current", "tile-open", "tile-locked"]),
     "fx": dict(kind="sheet", dir="fx", size=256, grid=(3, 3), cut_glow=(100, 220), grow=0.004,
