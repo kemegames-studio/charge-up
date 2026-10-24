@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Charge Up background gradient (matches .bg-electric in www/css/app.css) -->
+    <color name="cu_blue_top">#4AA3FF</color>
+    <color name="cu_blue_bottom">#2F6BFF</color>
+    <color name="cu_blue_mid">#3B8BFF</color>
+</resources>

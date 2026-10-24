@@ -1,5 +1,6 @@
 {
-  "appId": "com.kemegames.catspellbound",
-  "appName": "Cat Spellbound",
-  "webDir": "www"
+  "appId": "com.kemegames.chargeup",
+  "appName": "Charge Up",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
 }

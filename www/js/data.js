@@ -1,54 +1,9 @@
-/* ════════ LANGUAGE ════════ */
-var currentLang = "en";
-var S = {
-  en: {
-    play:"PLAY", locked:"LOCKED",
-    hint:"Drag from plug to phone - Wires can't cross - Phone moves on hard levels",
-    msgStart:"Drag from plug to phone",
-    msgDead:"Battery dead!",
-    msgMoved:"Phone moved! Reconnect.",
-    msgCross:"Wires can't cross!",
-    msgDone:function(d,tot){ return d+"/"+tot+" connected - keep going!"; },
-    msgWin:function(b){ return "Phone charged! Battery "+b+"%"; },
-    msgWire:function(n){ return "Wire "+n+" - drag to phone"; },
-    resetBtn:"Restart", prevBtn:"Prev", nextBtn:"Next",
-    winTitle:"CHARGED!", winSub:"Phone charged successfully", continueBtn:"CONTINUE", batteryLeft:"Battery left:",
-    difficulty:["Easy","Easy","Easy","Medium","Medium","Medium","Medium","Medium","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard","Hard"],
-    sfxLabel:"Sound Effects", sfxSub:"Win & unlock sounds",
-    musicLabel:"Music", musicSub:"Background music",
-    volLabel:"Volume", langLabel:"Language", langSub:"App language"
-  },
-  ar: {
-    play:"العب",
-    locked:"مقفول",
-    hint:"اسحب من 🔌 لحد 📱",
-    msgStart:"اسحب من 🔌 لحد 📱",
-    msgDead:"💀 البطارية فرغت!",
-    msgMoved:"📱 الموبايل اتحرك! وصل من جديد.",
-    msgCross:"⚡ الأسلاك ستتقاطع!",
-    msgDone:function(d,tot){ return "✅ "+d+"/"+tot+" تم - اكمل!"; },
-    msgWin:function(b){ return "🎉 تم الشحن! بطارية "+b+"%"; },
-    msgWire:function(n){ return "سلك "+n+" - اسحب للموبايل 📱"; },
-    resetBtn:"إعادة", prevBtn:"السابق", nextBtn:"التالي",
-    winTitle:"شُحِنت!",
-    winSub:"تم شحن الموبايل بنجاح",
-    continueBtn:"استمرار",
-    batteryLeft:"البطارية:",
-    difficulty:["سهل","سهل","سهل","متوسط","متوسط","متوسط","متوسط","متوسط","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب","صعب"],
-    sfxLabel:"المؤثرات الصوتية", sfxSub:"أصوات الفوز والفتح",
-    musicLabel:"الموسيقى", musicSub:"موسيقى الخلفية",
-    volLabel:"مستوى الصوت",
-    langLabel:"اللغة", langSub:"لغة التطبيق"
-  }
-};
-
-function getLang() { return S[currentLang]; }
-
-/* ════════ CONSTANTS ════════ */
-/* ════════ CONSTANTS ════════ */
-var GRID=6;
-var COLORS=["#e74c3c","#3498db","#2ecc71","#f39c12"];
-var LEVELS=[
+/* Level data: 50 levels on a 6x6 grid. Chargers ("outlets") must each be wired to the phone.
+   moveEvery > 0 makes the phone hop every N ms (levels 21-50). */
+const GRID = 6;
+const CABLE_COLORS = ["red", "blue", "green", "yellow"];
+const CABLE_HEX = ["#FF4757", "#2E9BFF", "#2ED573", "#FFC312"];
+const LEVELS = [
   {label:"Level 1", phone:{x:2,y:2}, outlets:[{x:0,y:0,id:0},{x:5,y:0,id:1},{x:0,y:5,id:2}], walls:[], moveEvery:0},
   {label:"Level 2", phone:{x:3,y:3}, outlets:[{x:0,y:0,id:0},{x:5,y:0,id:1},{x:0,y:5,id:2},{x:5,y:5,id:3}], walls:[], moveEvery:0},
   {label:"Level 3", phone:{x:2,y:3}, outlets:[{x:0,y:0,id:0},{x:5,y:0,id:1},{x:0,y:5,id:2},{x:5,y:5,id:3}], walls:[{x:1,y:1},{x:4,y:1},{x:3,y:4}], moveEvery:0},

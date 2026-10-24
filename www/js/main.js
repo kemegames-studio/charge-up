@@ -1,35 +1,35 @@
-/* ════════ SPLASH SEQUENCE ════════ */
-window.addEventListener("resize",resize);
+/* Boot: load the save, play the two splash screens, then open home. */
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function runSplash() {
-  var keme = document.getElementById("splashKeme");
-  var game = document.getElementById("splashGame");
-  var home = document.getElementById("homeView");
-
-  // Show Keme splash (already visible)
-  // After 1.5s: fade out Keme, show Game splash
-  setTimeout(function(){
-    keme.classList.add("fade-out");
-    setTimeout(function(){
-      keme.classList.add("gone");
-      game.classList.remove("gone");
-      // After another 1.5s: fade out Game, show Home
-      setTimeout(function(){
-        game.classList.add("fade-out");
-        setTimeout(function(){
-          game.classList.add("gone");
-          home.classList.remove("hidden");
-          buildLevelMap(false);
-        }, 500);
-      }, 1500);
-    }, 500);
-  }, 1500);
+/* Music can only start after a tap (browser autoplay rules) and once audio.js has decoded the loop. */
+function startMusic() {
+  if (!soundSettings.bgm || typeof initAudio !== "function") return;
+  initAudio();
+  let tries = 0;
+  (function go() {
+    if (bgmBuffer) startBgm();
+    else if (tries++ < 40) setTimeout(go, 250);
+  })();
 }
 
-window.addEventListener("load",function(){
-  setLang("en");
-  var ov=document.getElementById("settingsOverlay");
-  if (ov) ov.addEventListener("click",function(e){if(e.target===this)closeSettings();});
-  initCloudSave();
-  runSplash();
+window.addEventListener("load", async () => {
+  loadLocal();
+  applyStrings();
+  initGame();
+  UI.init();
+  initCloud();
+  document.addEventListener("pointerdown", function first() {
+    document.removeEventListener("pointerdown", first);
+    startMusic();
+  });
+
+  const sprites = loadSprites();
+  await wait(1300);
+  UI.show("splash");
+  const fill = document.getElementById("loaderFill");
+  requestAnimationFrame(() => { fill.style.width = "65%"; });
+  await Promise.all([sprites, document.fonts ? document.fonts.ready : null, wait(900)]);
+  fill.style.width = "100%";
+  await wait(350);
+  UI.show("home");
 });

@@ -5,3 +5,9 @@ android/app/build/
 android/app/release/
 *.apk
 *.aab
+
+# Charge Up art pipeline: generated previews, caches and rejected drafts
+art/preview/
+art/ref/*.b64
+__pycache__/
+art/chatgpt/*-robot.png
