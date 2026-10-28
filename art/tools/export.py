@@ -47,10 +47,13 @@ MAP: dict[str, tuple[list[str], int]] = {
         "charger-red", "charger-blue", "charger-green", "charger-yellow", "charger-purple", "charger-orange", "charger-pink", "charger-cyan", "charger-white",
         "charger-red-on", "charger-blue-on", "charger-green-on", "charger-yellow-on", "charger-purple-on", "charger-orange-on",
         "charger-pink-on", "charger-cyan-on", "charger-white-on",
+        # extra colours from level 101 (art/tools/more_colors.py)
+        *[f"charger-{c}{s}" for c in ["lime", "magenta", "brown", "navy", "black"] for s in ["", "-on"]],
         "phone-low", "phone-mid", "phone-full", "blocker"]},
     # a phone in each charger colour (art/tools/phone_colors.py)
     **{f"board/phone-{c}-{f}": ([f"board/phone-{c}-{f}"], 192)
-       for c in ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan", "white"] for f in ["low", "mid", "full"]},
+       for c in ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan", "white",
+                 "lime", "magenta", "brown", "navy", "black"] for f in ["low", "mid", "full"]},
 }
 
 

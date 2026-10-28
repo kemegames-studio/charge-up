@@ -9,6 +9,10 @@ const Play = {
 };
 const SPR = {};
 const MAX_CELLS_FULL = 5;   // boards smaller than this shrink instead of growing their squares
+/* Palette colour of a cable: levels from 101 pick their colours from the whole palette (L.pal[id]); earlier levels
+   use the cable id itself. */
+const colIdx = (id) => (Play.level && Play.level.pal ? Play.level.pal[id] : +id);
+const cableHex = (id) => CABLE_HEX[colIdx(id)];
 
 function loadSprites() {
   const names = ["phone-low", "phone-mid", "phone-full", "blocker"];
@@ -327,7 +331,7 @@ function onConnect(id) {
   updateFill();
   sfx("connect");
   const end = Play.paths[id][Play.paths[id].length - 1];
-  burst(end.x, end.y, [CABLE_HEX[id], "#FFFFFF"], 16);
+  burst(end.x, end.y, [cableHex(id), "#FFFFFF"], 16);
   if (Play.idx < 2) setTip(Play.idx === 1 ? t("tipFill") : "");
   checkWin();
   Tutorial.onConnected();
@@ -513,9 +517,9 @@ function draw() {
       ctx.restore(); animating = true;
     } else Play.emptyFlash = null;
   }
-  for (const id in Play.paths) drawCable(ctx, Play.paths[id], CABLE_HEX[id], false);
-  for (const id in Play.loose) drawCable(ctx, Play.loose[id], CABLE_HEX[id], true);
-  if (Play.drawing) drawCable(ctx, Play.drawing.path, CABLE_HEX[Play.drawing.id], true);
+  for (const id in Play.paths) drawCable(ctx, Play.paths[id], cableHex(id), false);
+  for (const id in Play.loose) drawCable(ctx, Play.loose[id], cableHex(id), true);
+  if (Play.drawing) drawCable(ctx, Play.drawing.path, cableHex(Play.drawing.id), true);
 
   if (Play.flash) {   // hint: a white pulse travels along the new cable
     const k = (now - Play.flash.t0) / 900;
@@ -537,20 +541,20 @@ function draw() {
   });
 
   Play.level.outlets.forEach((o) => {
-    sprite(ctx, "charger-" + CABLE_COLORS[o.id] + (Play.paths[o.id] ? "-on" : ""), o.x, o.y, 1.25);
+    sprite(ctx, "charger-" + CABLE_COLORS[colIdx(o.id)] + (Play.paths[o.id] ? "-on" : ""), o.x, o.y, 1.25);
   });
 
   if (Play.pid) {   // colour-matched levels: each phone's square glows in its colour so pairs read at a glance
     ctx.save();
     Play.phones.forEach((ph, k) => ph.forEach((p) => {
-      ctx.fillStyle = CABLE_HEX[Play.pid[k]]; ctx.globalAlpha = 0.34;
+      ctx.fillStyle = cableHex(Play.pid[k]); ctx.globalAlpha = 0.34;
       roundRect(ctx, p.x * c + c * 0.08, p.y * c + c * 0.08, c * 0.84, c * 0.84, c * 0.2); ctx.fill();
     }));
     ctx.restore();
   }
   Play.phones.forEach((ph, k) => {
     const look = Play.won || phoneCharged(ph) ? "full" : Play.battery < 30 ? "low" : "mid";
-    const face = Play.pid ? "phone-" + CABLE_COLORS[Play.pid[k]] + "-" + look : "phone-" + look;
+    const face = Play.pid ? "phone-" + CABLE_COLORS[colIdx(Play.pid[k])] + "-" + look : "phone-" + look;
     if (ph.length === 1) { sprite(ctx, face, ph[0].x, ph[0].y, 1.02); return; }
     const im = SPR[face], top = Math.min(ph[0].y, ph[1].y), s = c * 2.1;   // the big phone spans two stacked squares
     if (im && im.naturalWidth) ctx.drawImage(im, ph[0].x * c + (c - s) / 2, top * c + (2 * c - s) / 2, s, s);

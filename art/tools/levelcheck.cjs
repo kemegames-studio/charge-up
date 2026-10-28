@@ -1,6 +1,6 @@
 /* Charge Up level checker: statically proves that every level's stored solution is a legal, winning board.
 
-   It loads www/js/data.js in a sandbox (no game code runs) and checks the file (CABLE_COLORS has at most 9 colours,
+   It loads www/js/data.js in a sandbox (no game code runs) and checks the file (CABLE_COLORS has at most 14 colours,
    CABLE_HEX one #rrggbb colour per name) and every level. Three level formats are accepted:
 
    Colour-matched pairs (current; the level has `pid`):
@@ -48,7 +48,7 @@ if (!Array.isArray(LEVELS) || !LEVELS.length) {
   console.error('levelcheck: ' + file + ' defines no LEVELS array');
   process.exit(1);
 }
-const MAX_COLOURS = 9;
+const MAX_COLOURS = 14;
 const fileErrs = [];
 if (Array.isArray(CABLE_COLORS)) {
   if (CABLE_COLORS.length > MAX_COLOURS) fileErrs.push('CABLE_COLORS has ' + CABLE_COLORS.length + ' colours (at most ' + MAX_COLOURS + ')');
@@ -249,6 +249,11 @@ function checkMatched(L) {
     place(ph[0], 'phone ' + j + ' (colour ' + c + ')');
   });
   ids.forEach((id) => { if (isInt(id) && !phoneOf.has(id)) errs.push('colour ' + id + ' has no phone'); });
+  if ('pal' in L) {   // optional palette: cable id -> CABLE_COLORS index, all different
+    const pal = L.pal;
+    if (!Array.isArray(pal) || pal.length !== nk) errs.push('pal must list one palette colour per charger');
+    else if (new Set(pal).size !== nk || pal.some((c) => !isInt(c) || c < 0 || c >= colours)) errs.push('pal has a repeated or unknown colour: ' + JSON.stringify(pal));
+  }
   const flat = phones.filter((ph) => Array.isArray(ph)).flat();
   const keysOf = (a) => a.filter(isCell).map((c) => k(c.x, c.y)).sort().join(' ');
   if (!Array.isArray(L.phone) || L.phone.length !== flat.length || keysOf(L.phone) !== keysOf(flat)) errs.push('phone is not the phones cells flattened');

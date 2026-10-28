@@ -17,7 +17,7 @@
    it (and level 1) an easy one. Every slot has its own random seed, so a slot comes out the same in a full run and
    with --only, and slots run in parallel worker threads (the result does not depend on the number of threads).
 
-       node art/tools/levelgen.cjs              -> writes www/js/data.js (all 100 levels)
+       node art/tools/levelgen.cjs              -> writes www/js/data.js (all 300 levels)
        node art/tools/levelgen.cjs --only 1,2   -> remakes just those levels and keeps the rest of data.js
        node art/tools/levelgen.cjs --jobs 4     -> worker threads (default: half the CPU threads, at most 10)
        node art/tools/levelgen.cjs --out f.js   -> read/write another file instead of www/js/data.js
@@ -33,6 +33,19 @@ const slotSeed = (lv) => { seed = (20261024 ^ Math.imul(lv, 2654435761)) >>> 0; 
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- progression: level number -> board w x h, pairs k, blockers ---------- */
+const TOTAL = 300, WORLD = 20;
+/* Levels 101-300 keep getting harder: each 20-level world is one step up this ladder of bigger boards with more
+   colour pairs (up to 14 colours). A world's first 6 levels sit one step lower so it eases in, and every 5th level
+   (HARD/EXTREME) jumps one step higher. */
+const LADDER = [
+  { w: 9, h: 10, k: 10 }, { w: 10, h: 10, k: 10 }, { w: 10, h: 11, k: 11 }, { w: 10, h: 12, k: 11 }, { w: 11, h: 11, k: 12 },
+  { w: 11, h: 12, k: 12 }, { w: 11, h: 12, k: 13 }, { w: 11, h: 13, k: 13 }, { w: 11, h: 13, k: 14 }, { w: 11, h: 14, k: 14 },
+];
+function lateSpec(lv) {
+  const world = Math.floor((lv - 101) / WORLD), pos = (lv - 1) % WORLD;
+  const step = Math.max(0, Math.min(LADDER.length - 1, world - (pos < 6 ? 1 : 0) + (lv % 5 === 0 ? 1 : 0)));
+  return LADDER[step];
+}
 function slotSpec(lv) {
   const hard = lv % 5 === 0, easy = lv === 1 || (lv % 5 === 1 && lv > 5);
   let s;
@@ -43,9 +56,11 @@ function slotSpec(lv) {
   else if (lv <= 59) s = { w: 7, h: 8, k: 7 };
   else if (lv <= 74) s = { w: 8, h: 8, k: 8 };
   else if (lv <= 89) s = lv < 82 ? { w: 8, h: 9, k: 8 } : { w: 9, h: 9, k: 9 };
-  else s = lv % 2 === 0 ? { w: 9, h: 10, k: 9 } : { w: 9, h: 9, k: 9 };   // alternate, ending on the biggest board
-  const b = lv >= 20 && lv % 4 === 0 ? (s.w <= 6 ? [1, 2] : [1, 3]) : [0, 0];   // blockers only on every 4th level from 20
-  const tier = hard ? (lv >= 90 ? 'EXTREME' : 'HARD') : undefined;
+  else if (lv <= 100) s = lv % 2 === 0 ? { w: 9, h: 10, k: 9 } : { w: 9, h: 9, k: 9 };   // alternate, ending on the biggest board
+  else s = lateSpec(lv);
+  const b = lv > 100 ? (lv % 3 === 0 ? [2, 5] : [0, 0])                          // from 101: blockers on every 3rd level
+    : lv >= 20 && lv % 4 === 0 ? (s.w <= 6 ? [1, 2] : [1, 3]) : [0, 0];          // blockers only on every 4th level from 20
+  const tier = hard ? (lv > 100 ? (s.w * s.h >= 132 ? 'EXTREME' : 'HARD') : lv >= 90 ? 'EXTREME' : 'HARD') : undefined;
   // minLen = squares per cable counting both ends: 3 on 4-wide boards (charger never next to its phone),
   // 4 from 5 wide (the cable passes through at least 2 squares)
   return { ...s, b, minLen: s.w >= 5 ? 4 : 3, hard, easy, tier, lv };
@@ -57,6 +72,9 @@ function effort(spec) {
   const cells = spec.w * spec.h;
   if (cells <= 16) return { want: 60, budget: 200000 };
   if (cells <= 25) return { want: 150, budget: 300000 };
+  // levels 101+: on 11-wide boards only ~1 in 10 candidates is unique and the solver is slow, so fewer are wanted
+  if (cells > 110) return { want: 6, budget: 600000 };
+  if (cells > 90) return { want: 25, budget: 1000000 };
   return { want: 400, budget: cells <= 49 ? 600000 : 2000000 };
 }
 const CAP = 2;   // solutions counted: 1 = unique, 2 = two or more
@@ -392,7 +410,7 @@ function main() {
   const kept = only ? eval(fs.readFileSync(DATA, 'utf8').match(/const LEVELS = (\[[\s\S]*\]);/)[1]) : null;
 
   const todo = [];
-  for (let lv = 100; lv >= 1; lv--) if (!only || only.has(lv)) todo.push(lv);   // biggest boards first
+  for (let lv = TOTAL; lv >= 1; lv--) if (!only || only.has(lv)) todo.push(lv);   // biggest boards first
   const results = new Map();
   const t0 = Date.now();
   const secs = () => ((Date.now() - t0) / 1000).toFixed(0);
@@ -432,12 +450,31 @@ function main() {
   }
 }
 
+/* 15 worlds; the five backgrounds repeat in this order, so each name fits its picture */
+const WORLD_NAMES = [
+  "Cozy Room", "Coffee Café", "Neon City", "Power Plant", "Space Station",
+  "Bedroom Den", "Bakery Corner", "Night Market", "Wind Farm", "Moon Base",
+  "Living Room", "Tea House", "Arcade Street", "Solar Station", "Star Harbor",
+];
+
+/* Cable colours: levels 1-100 use the first k colours (ids 0..k-1); from 101 every level draws its k colours from
+   the whole palette, so neighbouring levels look different. pal[id] = CABLE_COLORS index of cable id. */
+const PALETTE = [
+  ["red", "#FF4757"], ["blue", "#2E9BFF"], ["green", "#2ED573"], ["yellow", "#FFC312"], ["purple", "#A55EEA"],
+  ["orange", "#FF7F27"], ["pink", "#FF6FB5"], ["cyan", "#22D3EE"], ["white", "#F1F5F9"],
+  ["lime", "#8BD82B"], ["magenta", "#D61FC4"], ["brown", "#9A5B2E"], ["navy", "#2F3FB0"], ["black", "#30343F"],
+];
+function levelPalette(lv, k) {
+  slotSeed(lv + 100000);
+  return shuffle([...PALETTE.keys()]).slice(0, k);
+}
+
 function writeData(DATA, kept, results, t0) {
   // no two levels may be the same puzzle: kept levels first, then each made slot in order takes its first
   // alternative that is new
   const used = new Set();
   if (kept) kept.forEach((K, i) => { if (!results.has(i + 1) && K && K.pid && K.to) used.add(canonKey(K)); });
-  for (let lv = 1; lv <= 100; lv++) {
+  for (let lv = 1; lv <= TOTAL; lv++) {
     const m = results.get(lv);
     if (!m) continue;
     const alt = m.alts.find((a) => !used.has(a.key));
@@ -447,7 +484,7 @@ function writeData(DATA, kept, results, t0) {
     used.add(m.key);
   }
   const lines = [];
-  for (let lv = 1; lv <= 100; lv++) {
+  for (let lv = 1; lv <= TOTAL; lv++) {
     const m = results.get(lv);
     if (!m) { lines.push('  ' + JSON.stringify(kept[lv - 1])); continue; }
     const { spec, L, r, score } = m;
@@ -455,20 +492,21 @@ function writeData(DATA, kept, results, t0) {
     lines.push('  ' + JSON.stringify({
       w: L.w, h: L.h, n: Math.max(L.w, L.h), outlets: L.outlets, phones: L.phones, pid: L.pid, phone: L.phones.flat(),
       walls: L.walls, secs, hard: spec.hard || undefined, tier: spec.tier, sol: L.sol, to: L.to, d: +score.toFixed(2), u: Math.max(1, r.count),
+      pal: lv > 100 ? levelPalette(lv, spec.k) : undefined,
     }));
   }
-  const header = `/* Levels: 100 original colour-matched "connect the pairs and fill every square" puzzles made by
+  const header = `/* Levels: ${TOTAL} original colour-matched "connect the pairs and fill every square" puzzles made by
    art/tools/levelgen.cjs (do not edit by hand).
    w, h = board columns and rows (n = the larger, for older tools); outlets = chargers, one per colour id (id = index
    into CABLE_COLORS); phones = one single-cell phone per colour, pid = the colour id of each phone (same order);
    phone = all phone cells flattened; walls = blockers; secs = battery time; hard = difficulty spike; tier = its label
    ("HARD", or "EXTREME" from level 90); sol = the solution per charger (charger -> square next to its own phone, used
    by the Hint); to = that colour's phone cell [x,y]; d = difficulty score; u = solutions found, counted up to 2
-   (1 = unique). Worlds are 20 levels each. */
-const CABLE_COLORS = ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan", "white"];
-const CABLE_HEX = ["#FF4757", "#2E9BFF", "#2ED573", "#FFC312", "#A55EEA", "#FF7F27", "#FF6FB5", "#22D3EE", "#F1F5F9"];
-const WORLD_SIZE = 20;
-const WORLDS = ["Cozy Room", "Coffee Café", "Neon City", "Power Plant", "Space Station"];
+   (1 = unique); pal = from level 101, the CABLE_COLORS index of each cable id (otherwise the id itself). Worlds are ${WORLD} levels each; world n uses background ((n - 1) % 5) + 1. */
+const CABLE_COLORS = ${JSON.stringify(PALETTE.map((p) => p[0]))};
+const CABLE_HEX = ${JSON.stringify(PALETTE.map((p) => p[1]))};
+const WORLD_SIZE = ${WORLD};
+const WORLDS = ${JSON.stringify(WORLD_NAMES)};
 const LEVELS = [
 `;
   fs.writeFileSync(DATA, header + lines.join(',\n') + '\n];\n');

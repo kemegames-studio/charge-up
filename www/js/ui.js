@@ -215,7 +215,7 @@ const UI = {
         inner += '<button class="mnode ' + cls + '" data-level="' + i + '" style="left:' + p.x + "cqw;top:" + p.y + 'cqw">' + body + "</button>";
       }
       const locked = !isUnlocked(first);
-      html += '<section class="world' + (locked ? " locked-world" : "") + '" style="height:' + height + "cqw;background-image:url(img/worlds/world-" + (w + 1) + '.webp)">' + inner + "</section>";
+      html += '<section class="world' + (locked ? " locked-world" : "") + '" style="height:' + height + "cqw;background-image:url(img/worlds/world-" + ((w % 5) + 1) + '.webp)">' + inner + "</section>";
     }
     map.innerHTML = html;
     map.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => {

@@ -130,7 +130,7 @@ const Tutorial = {
     const fade = t > HOLD + run ? 1 - (t - HOLD - run) / REST : Math.min(1, t / 200);
     ctx.save();
     ctx.globalAlpha = 0.5 * fade;
-    drawCable(ctx, d.path.slice(0, i + 1).concat([tip]), CABLE_HEX[d.id], true);
+    drawCable(ctx, d.path.slice(0, i + 1).concat([tip]), cableHex(d.id), true);
     const fx = (tip.x + 0.5) * c, fy = (tip.y + 0.5) * c;
     const press = t < HOLD ? t / HOLD : 1;
     ctx.globalAlpha = fade;
