@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2F6BFF">
-<title>Charge Up</title>
+<title>Plug &amp; Charge</title>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
   <!-- ═══ SPLASH ═══ -->
   <section id="scr-splash" class="screen bg-electric active">
     <div class="splash-stack">
-      <img class="splash-logo" src="img/ui/logo.webp" alt="Charge Up">
+      <img class="splash-logo" src="img/ui/logo.webp" alt="Plug &amp; Charge">
       <img class="splash-sparky" src="img/sparky/wave.webp" alt="">
     </div>
     <div class="loader"><div class="loader-fill" id="loaderFill"></div></div>
@@ -32,12 +32,9 @@
     </header>
     <div class="home-main">
       <button class="ev-bar" id="eventBar">
-        <span class="ev-title"><img src="img/meta/token.webp" alt=""><b>CHARGE RUSH</b></span>
-        <span class="ev-line">
-          <span class="ev-track"><span class="ev-fill" id="evFill"></span><span class="ev-count" id="evCount"></span></span>
-          <span class="ev-prize" id="evPrize"><img alt=""><b></b></span>
-        </span>
-        <span class="ev-timer"><img src="img/meta/stopwatch.webp" alt=""><span id="evTimer"></span></span>
+        <span class="ev-name">CHARGE RUSH</span>
+        <span class="ev-track" id="evTrack"><span class="ev-fill" id="evFill"></span><span class="ev-count" id="evCount"></span></span>
+        <span class="ev-timer" id="evTimer"></span>
       </button>
       <div class="home-hero">
         <img class="home-sparky" src="img/sparky/wave.webp" alt="">
@@ -107,9 +104,13 @@
   <section id="scr-ranks" class="screen bg-electric has-nav">
     <header class="titlebar">
       <span class="titlebar-spacer"></span>
-      <div class="plaque" data-t="worldRanks">WORLD RANKS</div>
+      <div class="plaque" data-t="leaderboard">LEADERBOARD</div>
       <span class="titlebar-spacer"></span>
     </header>
+    <div class="rank-tabs" id="rankTabs" role="tablist">
+      <button class="rank-tab sel" data-scope="world" role="tab" aria-selected="true"><i class="flag">🌐</i><span class="lbl">WORLD</span></button>
+      <button class="rank-tab" data-scope="country" role="tab" aria-selected="false"><i class="flag">🌐</i><span class="lbl">COUNTRY</span></button>
+    </div>
     <div class="scroll" id="ranksBody"></div>
   </section>
 
@@ -130,8 +131,8 @@
     <p class="pop-line" id="winBattery"></p>
     <div class="reward-row" id="winRewards"></div>
     <div class="pop-actions">
-      <button class="round-btn" id="btnWinReplay" aria-label="Replay"><svg viewBox="0 0 24 24"><use href="#i-replay"/></svg></button>
-      <button class="pill green lg grow" id="btnWinContinue" data-t="cont">CONTINUE</button>
+      <button class="round-btn" id="btnWinHome" aria-label="Home"><svg viewBox="0 0 24 24"><use href="#i-home"/></svg></button>
+      <button class="pill green lg grow" id="btnWinNext" data-t="next">NEXT</button>
     </div>
   </div>
 
@@ -143,6 +144,7 @@
       <span class="offer-text"><b data-t="keepCharging">KEEP CHARGING</b><small data-t="keepChargingSub"></small></span>
       <span class="offer-cost" id="keepCost"></span>
     </button>
+    <button class="pill blue md ad-btn" id="btnKeepAd"><b class="ad-play">&#9654;</b><span data-t="adBattery">+25% BATTERY</span></button>
     <p class="lose-tip" id="loseTip"></p>
     <p class="pop-note" data-t="lifeLost"></p>
     <div class="pop-actions">
@@ -167,6 +169,7 @@
     <p class="pop-line" id="noLivesTimer"></p>
     <div class="pop-col">
       <button class="pill green lg coin-price" id="btnRefill"><span data-t="refill">REFILL LIVES</span><i><img src="img/icons/coin.webp" alt=""><b id="refillPrice">300</b></i></button>
+      <button class="pill blue md ad-btn" id="btnLifeAd"><b class="ad-play">&#9654;</b><span data-t="adLife">+1 LIFE</span></button>
       <button class="pill blue md" data-close data-t="ok">OK</button>
     </div>
   </div>
@@ -199,7 +202,9 @@
         <div class="seg"><button data-lang="en">EN</button><button data-lang="ar">عربي</button></div></div>
     </div>
     <button class="pill blue md" id="btnProfile" data-t="profile">PROFILE</button>
+    <button class="pill blue md" id="btnPrivacy" data-t="privacyOptions" hidden>PRIVACY OPTIONS</button>
     <p class="pop-note" id="versionLine"></p>
+    <button class="privacy-link" id="btnPolicy" data-t="privacyPolicy">Privacy policy</button>
   </div>
 
   <div class="popup" id="pop-profile">
@@ -208,7 +213,32 @@
     <p class="pop-line" data-t="pickAvatar">Pick your avatar</p>
     <div class="avatar-grid" id="avatarGrid"></div>
     <input class="name-input" id="nameInput" maxlength="14" data-t="yourName" data-t-attr="placeholder" autocomplete="off">
+    <div class="country-pick"><select class="country-select" id="countrySelect" data-t="country" data-t-attr="aria-label"></select></div>
     <button class="pill green lg" id="btnSaveProfile" data-t="save">SAVE</button>
+  </div>
+
+  <div class="popup intro" id="pop-intro">
+    <div class="ribbon" data-t="introTitle">WELCOME!</div>
+    <div class="intro-slide on">
+      <div class="intro-pairs">
+        <div class="intro-pair"><img src="img/board/charger-red.webp" alt=""><i class="intro-cable red"></i><img src="img/board/phone-red-full.webp" alt=""></div>
+        <div class="intro-pair"><img src="img/board/charger-blue.webp" alt=""><i class="intro-cable blue"></i><img src="img/board/phone-blue-full.webp" alt=""></div>
+        <div class="intro-pair"><img src="img/board/charger-green.webp" alt=""><i class="intro-cable green"></i><img src="img/board/phone-green-full.webp" alt=""></div>
+      </div>
+      <p class="pop-line" data-t="intro1"></p>
+    </div>
+    <div class="intro-slide">
+      <img class="pop-hero small" src="img/sparky/point.webp" alt="">
+      <p class="pop-line" data-t="intro2"></p>
+    </div>
+    <div class="intro-slide">
+      <img class="pop-hero small" src="img/sparky/thumbs.webp" alt="">
+      <p class="pop-line" data-t="intro3"></p>
+      <input class="name-input" id="introName" maxlength="14" data-t="yourName" data-t-attr="placeholder" autocomplete="off">
+    </div>
+    <div class="intro-dots"><i class="on"></i><i></i><i></i></div>
+    <button class="pill green lg" id="btnIntroNext" data-t="next">NEXT</button>
+    <button class="intro-skip" id="btnIntroSkip" data-t="skip">Skip</button>
   </div>
 
   <div class="popup" id="pop-info">
@@ -289,10 +319,12 @@
 <script src="js/event.js"></script>
 <script src="js/meta.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/ads.js"></script>
 <script src="js/game.js"></script>
 <script src="js/tutorial.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/shop.js"></script>
+<script src="js/countries.js"></script>
 <script src="js/ranks.js"></script>
 <script src="js/cloud-save.js"></script>
 <script src="js/main.js"></script>

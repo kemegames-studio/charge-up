@@ -14,9 +14,11 @@
      PT.restoreSave()      put back the save that existed before the first run (wins add stars/coins) and reload
 
    For each level: lives = 5, startLevel(i), wait for layout, battery drain off (Play.drainMs = 1e9), then for each
-   charger: pointerdown on the charger cell centre, pointermove through every cell of sol[id] and into its phone cell
-   (L.to[id] when the level has it; older data without `to`: the phone cell next to the last cell), pointerup. After
-   ~1.2 s it expects Play.won === true and UI.popup === "win", then UI.close().
+   charger: pointerdown on the charger cell centre, a gliding pointermove through every cell of sol[id] and into its
+   phone cell (L.to[id] when the level has it -- on colour-matched levels that is the phone of the charger's colour;
+   older data without `to`: the phone cell next to the last cell), pointerup. Boards may be rectangular (Play.w
+   columns x Play.h rows; older data: Play.n x Play.n). After ~1.2 s it expects Play.won === true and
+   UI.popup === "win", then UI.close().
    A failure records Play.paths, the cable being drawn, #gameTip and #fillChip text, the empty-square count and popup. */
 (() => {
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -27,7 +29,12 @@
 
   function centre(x, y) {
     const r = Play.canvas.getBoundingClientRect();
-    return { clientX: r.left + (x + 0.5) * r.width / Play.n, clientY: r.top + (y + 0.5) * r.height / Play.n };
+    const w = Play.w || Play.n, h = Play.h || Play.n;   // rectangular boards: w columns, h rows
+    return { clientX: r.left + (x + 0.5) * r.width / w, clientY: r.top + (y + 0.5) * r.height / h };
+  }
+  /* Like a real finger: glide from one square centre to the next in small moves (cables only move through sides). */
+  function glide(from, to, steps = 6) {
+    for (let k = 1; k <= steps; k++) fire("pointermove", from[0] + (to[0] - from[0]) * k / steps, from[1] + (to[1] - from[1]) * k / steps);
   }
   function fire(type, x, y) {
     const at = centre(x, y);
@@ -40,16 +47,17 @@
   const fmt = (p) => p.map((c) => (Array.isArray(c) ? c : [c.x, c.y]).join(",")).join(" ");
   const phoneNext = (L, x, y) => L.phone.find((p) => Math.abs(p.x - x) + Math.abs(p.y - y) === 1);
 
-  /* Drag one cable along cells [[x,y],...] (first = charger), then into its phone cell: L.to[id] when the level has
-     it (with several phones the last cell can touch more than one), otherwise the phone cell next to the last cell. */
-  function drag(id, cells, L) {
+  /* Drag one cable along cells [[x,y],...] (first = charger), then into its phone cell: `into` when given, else
+     L.to[id] when the level has it (with several phones the last cell can touch more than one; on colour-matched
+     levels it is the phone of the cable's colour), otherwise the phone cell next to the last cell. */
+  function drag(id, cells, L, into) {
     const [lx, ly] = cells[cells.length - 1];
-    const to = L.to && L.to[id];
+    const to = into ? [into.x, into.y] : L.to && L.to[id];
     const ph = to ? { x: to[0], y: to[1] } : phoneNext(L, lx, ly);
     fire("pointerdown", cells[0][0], cells[0][1]);
     const started = !!(Play.drawing && Play.drawing.id === id);
-    for (let i = 1; i < cells.length; i++) fire("pointermove", cells[i][0], cells[i][1]);
-    if (ph) fire("pointermove", ph.x, ph.y);
+    for (let i = 1; i < cells.length; i++) glide(cells[i - 1], cells[i]);
+    if (ph) glide([lx, ly], [ph.x, ph.y]);
     const stuck = Play.drawing ? fmt(Play.drawing.path) : null;
     fire("pointerup", ph ? ph.x : lx, ph ? ph.y : ly);
     const got = Play.paths[id];
@@ -83,7 +91,7 @@
     if (!s.won) problems.push("Play.won is " + s.won);
     if (s.popup !== "win") problems.push('UI.popup is "' + s.popup + '"');
     if (UI.popup) UI.close();
-    return { level: i + 1, index: i, n: L.n, chargers: L.outlets.length, pass: problems.length === 0, problems,
+    return { level: i + 1, index: i, board: (L.w || L.n) + "x" + (L.h || L.n), chargers: L.outlets.length, pass: problems.length === 0, problems,
       state: problems.length ? s : undefined, ms: Math.round(performance.now() - t0) };
   }
 
@@ -100,9 +108,17 @@
     return finish(i, L, problems, t0);
   }
 
+  /* The phone a charger may plug into from (x,y): on colour-matched levels (L.pid) only the phone of its own colour,
+     otherwise any phone cell next to it. */
+  function targetNext(L, o, x, y) {
+    if (!L.pid) return phoneNext(L, x, y);
+    const t = L.to[o.id];
+    return Math.abs(t[0] - x) + Math.abs(t[1] - y) === 1 ? { x: t[0], y: t[1] } : null;
+  }
+
   /* Naive play: each charger in order takes its shortest route (BFS) through cells nobody uses yet. */
   function shortestRoute(L, o, used) {
-    const n = L.n, key = (x, y) => x + "," + y;
+    const w = L.w || L.n, h = L.h || L.n, key = (x, y) => x + "," + y;
     const blocked = new Set(L.walls.map((w) => key(w.x, w.y)));
     L.outlets.forEach((p) => { if (p.id !== o.id) blocked.add(key(p.x, p.y)); });
     L.phone.forEach((p) => blocked.add(key(p.x, p.y)));
@@ -111,14 +127,14 @@
     const q = [[o.x, o.y]];
     while (q.length) {
       const [x, y] = q.shift();
-      if (phoneNext(L, x, y)) {
+      if (targetNext(L, o, x, y)) {
         const out = [];
         for (let k = key(x, y); k; k = prev.get(k)) out.unshift(k.split(",").map(Number));
         return out;
       }
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy, k = key(nx, ny);
-        if (nx < 0 || ny < 0 || nx >= n || ny >= n || blocked.has(k) || prev.has(k)) continue;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || blocked.has(k) || prev.has(k)) continue;
         prev.set(k, key(x, y));
         q.push([nx, ny]);
       }
@@ -135,7 +151,8 @@
       if (!cells) { problems.push("no free route for cable " + o.id); continue; }
       routes[o.id] = fmt(cells);
       cells.forEach(([x, y]) => used.add(x + "," + y));
-      const err = drag(o.id, cells, L);
+      const [lx, ly] = cells[cells.length - 1];
+      const err = drag(o.id, cells, L, targetNext(L, o, lx, ly));   // the phone this route reached, not sol's
       if (err) problems.push(err);
     }
     await sleep(1200);

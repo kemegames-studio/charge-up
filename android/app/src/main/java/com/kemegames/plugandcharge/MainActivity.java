@@ -1,4 +1,4 @@
-package com.kemegames.chargeup;
+package com.kemegames.plugandcharge;
 
 import android.os.Bundle;
 import android.view.WindowManager;

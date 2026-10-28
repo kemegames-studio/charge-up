@@ -24,5 +24,8 @@ window.addEventListener("load", async () => {
   fill.style.transition = "width " + (SPLASH_MS - 300) + "ms linear";
   requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = "100%"; }));
   await Promise.all([loadSprites(), document.fonts ? document.fonts.ready : null, wait(SPLASH_MS)]);
-  if (G.seen.tutorial || startLevel(0) === false) UI.show("home");
+  if (G.seen.tutorial) UI.show("home");
+  else if (!G.seen.intro) Intro.open();   // first launch: welcome cards, then the guided first level
+  else if (startLevel(0) === false) UI.show("home");
+  initAds();
 });

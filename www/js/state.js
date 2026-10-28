@@ -1,11 +1,12 @@
 /* Player state. Saved to localStorage on every change and mirrored to Firestore by cloud-save.js. */
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "1.0.0";
+const PRIVACY_URL = "https://kemegames.com/legal/plug-and-charge/privacy-policy";   // also the Google Play listing's privacy URL
 const SAVE_KEY = "cu2_save";
 const MAX_LIVES = 5;
 const LIFE_MS = 20 * 60 * 1000;            // one life back every 20 minutes
 const REFILL_PRICE = 300;                   // coins to refill all lives
 const KEEP_CHARGING_PRICE = 100;            // coins for +25% battery after running out
-const TUTORIAL_LEVELS = 2;                  // the first levels teach the rules: their battery never drains
+const TUTORIAL_LEVELS = 2;                  // the first levels teach the rules: their battery drains 3x slower
 const PU_TYPES = ["hint", "reset", "powerbank", "freeze", "bomb"];
 const PU_UNLOCK = { hint: 1, reset: 1, powerbank: 3, bomb: 4, freeze: 6 };   // level number that unlocks it
 const PU_PRICE = { hint: 120, powerbank: 100, freeze: 150, bomb: 100 };      // reset is free
@@ -21,7 +22,7 @@ const G = {
   pu: { hint: 3, powerbank: 2, freeze: 2, bomb: 2 },
   lang: "en",
   noAds: false,
-  profile: { name: "Player", avatar: "a1" },
+  profile: { name: "Player", avatar: "a1", country: "" },   // country: ISO code, "" until detected (countries.js), "UN" unknown
   settings: soundSettings,
   event: null,               // Charge Rush progress (event.js)
   daily: { last: "", streak: 0 },
@@ -29,7 +30,7 @@ const G = {
   seen: {},                  // first-time help already shown (tutorial.js): tutorial, l2, phones, tall, pu-<type>
   savedAt: 0,
 };
-const LEVEL_SET = 4;         // bump when LEVELS is regenerated: star progress from another set is dropped
+const LEVEL_SET = 5;         // bump when LEVELS is regenerated: star progress from another set is dropped
 
 /* ── derived values ── */
 function totalStars() { return Object.values(G.stars).reduce((a, b) => a + b, 0); }
@@ -126,6 +127,8 @@ function applySaved(d) {
     G.profile.name = String(d.profile.name || "Player").slice(0, 14);
     const av = String(d.profile.avatar || "");
     G.profile.avatar = /^(a[1-8]|s[1-4])$/.test(av) ? av : "a1";   // "default" and 1.x emoji avatars become a1
+    const cc = String(d.profile.country || "").toUpperCase();
+    if (/^[A-Z]{2}$/.test(cc)) G.profile.country = cc;                 // older saves have none: keep the detected one
   }
   if (d.settings) {
     soundSettings.sfx = d.settings.sfx !== false;

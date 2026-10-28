@@ -44,10 +44,13 @@ MAP: dict[str, tuple[list[str], int]] = {
     **{f"avatars/s{i}": ([f"mock/avatar-{n}"], 200) for i, n in enumerate([1, 2, 5, 6], 1)},
     **{f"shop/coins-{i}": ([f"shop/coins-{i}"], 240) for i in range(1, 7)},
     **{f"board/{n}": ([f"board/{n}"], 192) for n in [
-        "charger-red", "charger-blue", "charger-green", "charger-yellow", "charger-purple", "charger-orange", "charger-pink", "charger-cyan",
+        "charger-red", "charger-blue", "charger-green", "charger-yellow", "charger-purple", "charger-orange", "charger-pink", "charger-cyan", "charger-white",
         "charger-red-on", "charger-blue-on", "charger-green-on", "charger-yellow-on", "charger-purple-on", "charger-orange-on",
-        "charger-pink-on", "charger-cyan-on",
+        "charger-pink-on", "charger-cyan-on", "charger-white-on",
         "phone-low", "phone-mid", "phone-full", "blocker"]},
+    # a phone in each charger colour (art/tools/phone_colors.py)
+    **{f"board/phone-{c}-{f}": ([f"board/phone-{c}-{f}"], 192)
+       for c in ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan", "white"] for f in ["low", "mid", "full"]},
 }
 
 

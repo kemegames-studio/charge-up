@@ -53,7 +53,8 @@ const UI = {
   /* ── counters and home ── */
   refreshCounters() {
     tickLives();
-    document.querySelectorAll(".coinsVal").forEach((el) => { el.textContent = G.coins; });
+    const coins = G.coins >= 10000 ? Math.floor(G.coins / 100) / 10 + "K" : String(G.coins);   // 12.3K keeps the pill short
+    document.querySelectorAll(".coinsVal").forEach((el) => { el.textContent = coins; el.parentElement.classList.toggle("long", coins.length >= 4); });
     document.getElementById("livesVal").textContent = G.lives;
     document.getElementById("livesTimer").textContent = G.lives < MAX_LIVES ? fmtTime(nextLifeMs()) : "";
     document.getElementById("starsVal").textContent = totalStars();
@@ -77,9 +78,6 @@ const UI = {
     fill.style.width = (v.phase.active ? v.pct : 0) + "%";
     if (instant) { void fill.offsetWidth; fill.style.transition = ""; }
     document.getElementById("evCount").textContent = v.phase.active ? Math.min(v.stars, v.current.target) + "/" + v.current.target : "";
-    const prize = document.getElementById("evPrize");
-    prize.querySelector("img").src = rewardIcon(v.current.reward);
-    prize.querySelector("b").textContent = rewardTag(v.current.reward);
     document.getElementById("evTimer").textContent = v.phase.active ? fmtCountdown(v.phase.msLeft) : t("nextEvent", { t: fmtCountdown(v.phase.msLeft) });
   },
   /* Replays stars won since Home was last shown: fill, pop each prize reached (already granted), next goal. */
@@ -89,19 +87,21 @@ const UI = {
     if (!real.phase.active || real.stars <= shown.stars) return;
     const steps = [];
     for (let i = shown.claimed; i < real.claimed; i++) steps.push(milestone(i));
+    const track = document.getElementById("evTrack");
     let k = 0;
     const next = () => {
+      if (this.current !== "home") { markEventShown(); return; }
       if (k < steps.length) {
         document.getElementById("evFill").style.width = "100%";
         document.getElementById("evCount").textContent = steps[k].target + "/" + steps[k].target;
         setTimeout(() => {
-          const prize = document.getElementById("evPrize");
-          prize.classList.remove("pop"); void prize.offsetWidth; prize.classList.add("pop");
+          track.classList.remove("pop"); void track.offsetWidth; track.classList.add("pop");
           sfx("chest");
           this.toast(t("eventGained") + ": " + rewardText(steps[k].reward));
+          flyReward(steps[k].reward, track);
           k++;
           G.event.shownClaimed = steps[k - 1].index + 1;
-          setTimeout(() => { this.paintEvent(eventView(true), true); next(); }, 900);
+          setTimeout(() => { this.paintEvent(eventView(true), true); next(); }, 1100);
         }, 750);
         return;
       }
@@ -109,7 +109,10 @@ const UI = {
       this.paintEvent(eventView(false), false);
       this.refreshCounters();
     };
-    next();
+    // the stars just won fly from the middle of the screen into the bar, then it fills
+    const app = document.getElementById("app").getBoundingClientRect();
+    flyIcons("img/icons/star.webp", { x: app.left + app.width / 2, y: app.top + app.height * 0.55 }, track,
+      Math.min(8, real.stars - shown.stars), () => sfx("coin", 1.2), next);
   },
   openEvent() {
     const v = eventView(false);
@@ -166,12 +169,12 @@ const UI = {
     document.getElementById("missionTimer").textContent = t("resetsIn", { t: fmtCountdown(msToMidnight()) });
     document.querySelectorAll("[data-claim]").forEach((b) => b.addEventListener("click", () => {
       const m = claimMission(b.dataset.claim);
-      if (m) { sfx("reward"); this.toast("+" + m.coins + " " + t("coins").toLowerCase()); this.refreshCounters(); this.refreshFloats(); this.openMissions(); }
+      if (m) { sfx("reward"); flyReward({ coins: m.coins }, b); this.toast("+" + m.coins + " " + t("coins").toLowerCase()); this.refreshFloats(); this.openMissions(); }
     }));
     const bonus = document.getElementById("btnMissionBonus");
     if (bonus) bonus.addEventListener("click", () => {
       const r = claimMissionBonus();
-      if (r) { sfx("chest"); this.toast(t("reward") + ": " + rewardText(r)); this.refreshCounters(); this.refreshFloats(); this.openMissions(); }
+      if (r) { sfx("chest"); flyReward(r, bonus); this.toast(t("reward") + ": " + rewardText(r)); this.refreshFloats(); this.openMissions(); }
     });
     if (this.popup !== "missions") this.open("missions");
   },
@@ -289,6 +292,7 @@ const UI = {
     document.getElementById("setSound").checked = soundSettings.sfx;
     document.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("on", b.dataset.lang === G.lang));
     document.getElementById("versionLine").textContent = t("version", { v: APP_VERSION });
+    document.getElementById("btnPrivacy").hidden = !Ads.privacyRequired;
     this.open("settings");
   },
 
@@ -309,12 +313,18 @@ const UI = {
     });
     const input = document.getElementById("nameInput");
     input.value = G.profile.name === "Player" ? "" : G.profile.name;
+    const country = document.getElementById("countrySelect");   // flag + name for every country (countries.js)
+    country.innerHTML = countryOptionsHtml();
+    country.value = myCountry();
+    if (!country.value) country.value = "UN";
     document.getElementById("btnSaveProfile").onclick = () => {
       G.profile.avatar = pick;
       G.profile.name = input.value.trim().slice(0, 14) || "Player";
+      if (isCountry(country.value)) G.profile.country = country.value;
       save();
       this.close();
-      this.refreshHome();
+      if (this.current === "home") this.refreshHome();
+      if (this.current === "ranks") Ranks.render();
     };
     this.open("profile");
   },
@@ -338,9 +348,22 @@ const UI = {
     on("btnPause", () => { if (Play.won || Play.over) return; pauseGame(true); this.open("pause"); });
     on("btnResume", () => { this.close(); pauseGame(false); });
     on("btnQuit", () => { this.close(); loseLife(); this.show("home"); });
-    on("btnWinContinue", () => { this.close(); this.show("home"); });
-    on("btnWinReplay", () => { this.close(); startLevel(Play.idx); });
+    on("btnWinHome", async () => { this.close(); await maybeInterstitial(); this.show("home"); });
+    on("btnWinNext", async () => {
+      this.close(); await maybeInterstitial();
+      if (Play.idx + 1 >= LEVELS.length || startLevel(Play.idx + 1) === false) this.show("home");
+    });
     on("btnKeepCharging", () => { if (keepCharging()) this.close(); });
+    on("btnKeepAd", async () => { if (await showRewarded() && keepCharging(true)) { this.close(); sfx("charge"); } });
+    on("btnLifeAd", async () => {
+      if (!(await showRewarded())) return;
+      G.lives = Math.min(MAX_LIVES, G.lives + 1); if (G.lives >= MAX_LIVES) G.lifeAt = 0; save();
+      this.close(); this.refreshCounters(); sfx("heart");
+    });
+    on("btnPrivacy", () => showPrivacyOptions());
+    on("btnPolicy", () => { window.location.href = PRIVACY_URL; });   // Capacitor hands outside links to the phone's browser
+    on("btnIntroNext", () => Intro.next());
+    on("btnIntroSkip", () => Intro.finish());
     on("btnLoseRetry", () => { this.close(); loseLife(); if (!startLevel(Play.idx)) this.show("home"); });
     on("btnLoseHome", () => { this.close(); loseLife(); this.show("home"); });
     on("btnRefill", () => {
@@ -358,8 +381,9 @@ const UI = {
       const r = claimDaily();
       if (!r) return;
       sfx(r.chest ? "chest" : "reward");
+      flyReward(r, document.getElementById("btnClaimDaily"));
       this.toast(t("reward") + ": " + rewardText(r));
-      this.refreshCounters(); this.refreshFloats(); this.openDaily();
+      this.refreshFloats(); this.openDaily();
     });
     document.querySelectorAll("#pop-offer [data-money], #pop-noads [data-money]").forEach((b) => b.addEventListener("click", () => this.open("info")));
     on("setMusic", (e) => { soundSettings.bgm = e.target.checked; save(); soundSettings.bgm ? startMusic() : stopBgm(0.3); });
@@ -392,6 +416,34 @@ function avatarHtml(key) {
   if (AVATAR_KEYS.includes(key) || key === "default") return '<img src="img/avatars/' + avatarKey(key) + '.webp" alt="">';
   const safe = String(key || "").slice(0, 4).replace(/[<>&"']/g, "");
   return '<span class="emoji">' + (safe || "⚡") + "</span>";
+}
+
+/* ── fly-in: reward icons travel from where they were won to the counter they add to ── */
+function flyIcons(src, from, toEl, n, onEach, done) {
+  const app = document.getElementById("app"), a = app.getBoundingClientRect(), to = toEl.getBoundingClientRect();
+  const start = from instanceof Element ? (() => { const r = from.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })() : from;
+  const tx = to.left + to.width / 2 - a.left, ty = to.top + to.height / 2 - a.top;
+  if (n <= 0) { if (done) done(); return; }
+  for (let i = 0; i < n; i++) {
+    const im = document.createElement("img");
+    im.src = src; im.className = "fly"; im.alt = "";
+    const sx = start.x - a.left + (Math.random() - 0.5) * a.width * 0.16, sy = start.y - a.top + (Math.random() - 0.5) * a.width * 0.12;
+    im.style.left = sx + "px"; im.style.top = sy + "px";
+    app.appendChild(im);
+    setTimeout(() => { im.classList.add("go"); im.style.transform = "translate(" + (tx - sx) + "px," + (ty - sy) + "px) scale(.55)"; }, 40 + i * 80);
+    setTimeout(() => { im.remove(); if (onEach) onEach(i); if (i === n - 1 && done) done(); }, 40 + i * 80 + 680);
+  }
+}
+
+/* A reward granted on Home: coins fly to the coin counter, lives to the hearts, power-ups to the Shop tab. */
+function flyReward(r, fromEl) {
+  const coins = document.getElementById("coinsPill"), lives = document.getElementById("livesPill");
+  const shop = document.querySelector('.nav-tab[data-tab="shop"]') || coins;
+  const done = () => UI.refreshCounters();
+  if (r.coins || r.chest) flyIcons("img/icons/coin.webp", fromEl, coins, r.chest ? 10 : 6, (i) => { if (i % 2 === 0) sfx("coin"); }, done);
+  if (r.lives) flyIcons("img/icons/heart.webp", fromEl, lives, 3, null, done);
+  for (const k in r.pu || {}) flyIcons("img/pu/" + k + ".webp", fromEl, shop, Math.min(3, r.pu[k]), null, done);
+  if (!r.coins && !r.chest && !r.lives && !Object.keys(r.pu || {}).length) done();
 }
 
 /* ── confetti on the fx canvas ── */

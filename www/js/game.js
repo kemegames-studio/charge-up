@@ -1,7 +1,7 @@
 /* Gameplay: the board (canvas), cable dragging, the fill-every-square rule, battery drain and power-ups.
    A level is charged when every charger is wired to the phone AND every free square is covered by a cable. */
 const Play = {
-  idx: 0, level: null, n: 6, phones: [], phone: [], walls: [], optional: new Set(), paths: {}, loose: {}, drawing: null, emptyFlash: null,
+  idx: 0, level: null, w: 6, h: 6, n: 6, phones: [], phone: [], walls: [], optional: new Set(), paths: {}, loose: {}, drawing: null, emptyFlash: null,
   battery: 100, won: false, over: false, paused: true, started: false,
   frozenUntil: 0, bombMode: false, drainAcc: 0, drainMs: 400, last: 0,
   particles: [], flash: null,
@@ -12,7 +12,7 @@ const MAX_CELLS_FULL = 5;   // boards smaller than this shrink instead of growin
 
 function loadSprites() {
   const names = ["phone-low", "phone-mid", "phone-full", "blocker"];
-  CABLE_COLORS.forEach((c) => names.push("charger-" + c, "charger-" + c + "-on"));
+  CABLE_COLORS.forEach((c) => names.push("charger-" + c, "charger-" + c + "-on", "phone-" + c + "-low", "phone-" + c + "-mid", "phone-" + c + "-full"));
   return Promise.all(names.map((n) => new Promise((done) => {
     const im = new Image();
     im.onload = im.onerror = done;
@@ -30,16 +30,16 @@ function startLevel(i) {
   const L = LEVELS[i];
   const phones = phonesOf(L).map((ph) => ph.map((c) => ({ x: c.x, y: c.y })));
   Object.assign(Play, {
-    idx: i, level: L, n: L.n, phones, phone: phones.flat(), walls: L.walls.map((w) => ({ x: w.x, y: w.y })),
-    optional: new Set(), paths: {}, loose: {}, drawing: null, emptyFlash: null, battery: 100, won: false, over: false, paused: false,
-    started: false, frozenUntil: 0, bombMode: false, drainAcc: 0, drainMs: i < TUTORIAL_LEVELS ? Infinity : L.secs * 10,
+    idx: i, level: L, w: L.w || L.n, h: L.h || L.n, n: Math.max(L.w || L.n, L.h || L.n), phones, phone: phones.flat(), pid: L.pid || null, walls: L.walls.map((w) => ({ x: w.x, y: w.y })),
+    optional: new Set(), paths: {}, loose: {}, looseFrom: {}, drawing: null, emptyFlash: null, battery: 100, won: false, over: false, paused: false,
+    started: false, frozenUntil: 0, bombMode: false, drainAcc: 0, drainMs: L.secs * 10 * (i < TUTORIAL_LEVELS ? 3 : 1),
     last: performance.now(), particles: [], flash: null,
   });
   document.getElementById("gameLevel").textContent = t("level", { n: i + 1 });
   const first = (test) => test(L) && !LEVELS.some((M, j) => j < i && test(M));
   const firstBig = first((M) => phonesOf(M).some((ph) => ph.length > 1));
   const firstPhones = first((M) => phonesOf(M).length > 1);
-  setTip(i === 0 ? t("tip") : i === 1 ? t("tipFill") : firstPhones ? t("tipPhones") : firstBig ? t("tipBigPhone") : L.hard ? t("hardLevel") : "");
+  setTip(i === 0 ? t("tip") : i === 1 ? t("tipFill") : firstPhones ? t("tipPhones") : firstBig ? t("tipBigPhone") : L.tier === "EXTREME" ? t("extremeLevel") : L.hard ? t("hardLevel") : "");
   updateFill();
   UI.show("game");
   requestAnimationFrame(() => { layoutBoard(); refreshTray(); updateBattery(); draw(); Tutorial.onLevelStart(i); });
@@ -92,7 +92,7 @@ function emptySquares(withLoose) {
   if (withLoose) { for (const id in Play.loose) add(Play.loose[id]); if (Play.drawing) add(Play.drawing.path); }
   const empty = [];
   let total = 0;
-  for (let y = 0; y < Play.n; y++) for (let x = 0; x < Play.n; x++) {
+  for (let y = 0; y < Play.h; y++) for (let x = 0; x < Play.w; x++) {
     const c = { x, y }, k = x + "," + y;
     if (isWall(c) || isPhone(c) || Play.optional.has(k)) continue;
     total++;
@@ -154,8 +154,10 @@ function outOfPower() {
   setTimeout(() => UI.showLose(), 450);
 }
 
-function keepCharging() {
-  if (G.pu.powerbank > 0) G.pu.powerbank--;
+/* free: paid for by a rewarded ad instead of a power bank or coins. */
+function keepCharging(free) {
+  if (free) { /* the ad was the price */ }
+  else if (G.pu.powerbank > 0) G.pu.powerbank--;
   else if (!spend(KEEP_CHARGING_PRICE)) { UI.toast(t("notEnough")); return false; }
   save();
   Play.battery = 25; Play.over = false;
@@ -165,36 +167,52 @@ function keepCharging() {
 }
 
 /* ── board layout and input ── */
+/* Boards are w columns by h rows. The frame is sized to the board's shape inside the space between the tip row and
+   the tray; a square never gets bigger than on a full-width 5-column board, so small boards shrink instead. */
 function layoutBoard() {
   const wrap = document.querySelector(".board-wrap");
   const frame = document.querySelector(".board-frame");
   const r = wrap.getBoundingClientRect();
-  const size = Math.floor(Math.min(r.width, r.height));
-  frame.style.width = frame.style.height = size + "px";
   const c = Play.canvas;
-  // A square never gets bigger than on a 5×5 board, so Sparky and the chargers keep one size on tiny boards.
-  const inner = c.getBoundingClientRect().width;
-  const fit = Math.min(1, Play.n / MAX_CELLS_FULL);
-  if (fit < 1) frame.style.width = frame.style.height = Math.round(size - inner * (1 - fit)) + "px";
+  frame.style.width = frame.style.height = Math.floor(r.width) + "px";
+  const chrome = Math.floor(r.width) - c.getBoundingClientRect().width;   // frame padding and borders
+  const roomW = r.width - chrome, roomH = r.height - chrome;
+  const s = Math.min(roomW / Play.w, roomH / Play.h, roomW / MAX_CELLS_FULL);
+  frame.style.width = Math.floor(Play.w * s + chrome) + "px";
+  frame.style.height = Math.floor(Play.h * s + chrome) + "px";
   const cr = c.getBoundingClientRect();
   Play.dpr = Math.min(window.devicePixelRatio || 1, 3);
   c.width = Math.round(cr.width * Play.dpr);
   c.height = Math.round(cr.height * Play.dpr);
-  Play.cell = c.width / Play.n;
+  Play.cell = c.width / Play.w;
   Play.bg = null;
 }
 
 function cellAt(e) {
   const r = Play.canvas.getBoundingClientRect();
-  const x = Math.floor((e.clientX - r.left) / r.width * Play.n);
-  const y = Math.floor((e.clientY - r.top) / r.height * Play.n);
-  return x < 0 || y < 0 || x >= Play.n || y >= Play.n ? null : { x, y };
+  const x = Math.floor((e.clientX - r.left) / r.width * Play.w);
+  const y = Math.floor((e.clientY - r.top) / r.height * Play.h);
+  return x < 0 || y < 0 || x >= Play.w || y >= Play.h ? null : { x, y };
+}
+
+/* While dragging, a finger close to a corner where four squares meet counts as no square, so grazing a corner
+   never turns the cable; it only moves once the finger is clearly inside a side neighbour. */
+const CORNER_ZONE = 0.22;   // fraction of a square around each corner
+function dragCellAt(e) {
+  const r = Play.canvas.getBoundingClientRect();
+  const fx = (e.clientX - r.left) / r.width * Play.w, fy = (e.clientY - r.top) / r.height * Play.h;
+  const x = Math.floor(fx), y = Math.floor(fy);
+  if (x < 0 || y < 0 || x >= Play.w || y >= Play.h) return null;
+  const nearX = Math.min(fx - x, x + 1 - fx) < CORNER_ZONE, nearY = Math.min(fy - y, y + 1 - fy) < CORNER_ZONE;
+  return nearX && nearY ? null : { x, y };
 }
 
 const same = (a, b) => a.x === b.x && a.y === b.y;
 const isWall = (c) => Play.walls.some((w) => same(w, c));
 const outletAt = (c) => Play.level.outlets.find((o) => same(o, c));
 const isPhone = (c) => Play.phone.some((p) => same(p, c));
+/* Colour-matched levels (L.pid = a colour per phone): a cable only plugs into the phone of its charger's colour. */
+const phoneColorAt = (c) => { const i = Play.phones.findIndex((ph) => ph.some((p) => same(p, c))); return i < 0 || !Play.pid ? -1 : Play.pid[i]; };
 
 function onDown(e) {
   if (Play.paused || Play.won || Play.over) return;
@@ -206,11 +224,13 @@ function onDown(e) {
     if (isWall(c)) blast(c); else UI.toast(t("bombTap"));
     return;
   }
-  const o = outletAt(c);
-  if (o) {
-    delete Play.paths[o.id];
-    delete Play.loose[o.id];
-    Play.drawing = { id: o.id, path: [{ x: o.x, y: o.y }] };
+  const o = outletAt(c), phoneId = Play.pid && isPhone(c) ? phoneColorAt(c) : -1;
+  if (o || phoneId >= 0) {   // a new cable from either end: the charger or the phone of the same colour
+    const id = o ? o.id : phoneId;
+    delete Play.paths[id];
+    delete Play.loose[id];
+    delete Play.looseFrom[id];
+    Play.drawing = { id, path: [{ x: c.x, y: c.y }], fromPhone: !o };
   } else {   // grab any square of a cable: it is cut back to that square and the drag carries on from there
     const grab = (set) => Object.keys(set).find((k) => set[k].some((p, j) => same(p, c) && !(set === Play.paths && j === set[k].length - 1)));
     let id = grab(Play.loose), from = Play.loose;
@@ -218,26 +238,33 @@ function onDown(e) {
     if (id === undefined) return;
     const path = from[id];
     path.length = path.findIndex((p) => same(p, c)) + 1;
+    const fromPhone = from === Play.loose && !!Play.looseFrom[id];
     delete from[id];
-    Play.drawing = { id: +id, path };
+    delete Play.looseFrom[id];
+    Play.drawing = { id: +id, path, fromPhone };
     updateFill();
   }
   sfx("pick");
   requestDraw();
 }
 
+/* A cable only moves through a side of its end square (north, south, east or west), never across a corner:
+   a finger on a diagonal square waits until it reaches a side neighbour. A fast drag along a row or column
+   still fills the squares in between, one side at a time. */
 function onMove(e) {
   if (!Play.drawing || Play.won || Play.over) return;
-  const c = cellAt(e); if (!c) return;
-  for (let guard = 0; guard < 12 && Play.drawing; guard++) {
-    const path = Play.drawing.path, last = path[path.length - 1];
-    if (same(last, c)) break;
+  const c = dragCellAt(e); if (!c) return;
+  const path = Play.drawing.path;
+  const own = path.findIndex((p) => same(p, c));
+  if (own >= 0) {   // back on its own cable: shorten it to that square
+    if (own < path.length - 1) { path.length = own + 1; updateFill(); requestDraw(); }
+    return;
+  }
+  for (let guard = 0; guard < Play.w + Play.h && Play.drawing; guard++) {
+    const last = Play.drawing.path[Play.drawing.path.length - 1];
     const dx = c.x - last.x, dy = c.y - last.y;
-    const first = Math.abs(dx) >= Math.abs(dy) ? { x: last.x + Math.sign(dx), y: last.y } : { x: last.x, y: last.y + Math.sign(dy) };
-    const second = Math.abs(dx) >= Math.abs(dy) ? { x: last.x, y: last.y + Math.sign(dy) } : { x: last.x + Math.sign(dx), y: last.y };
-    if (step(first)) continue;
-    if ((dx && dy) && step(second)) continue;
-    break;
+    if ((dx && dy) || (!dx && !dy)) break;   // diagonal, or already there
+    if (!step({ x: last.x + Math.sign(dx), y: last.y + Math.sign(dy) })) break;
   }
   requestDraw();
 }
@@ -245,7 +272,10 @@ function onMove(e) {
 /* Lifting the finger keeps an unfinished cable on the board; drag from its end to carry on. */
 function onUp() {
   if (!Play.drawing) return;
-  if (Play.drawing.path.length > 1) Play.loose[Play.drawing.id] = Play.drawing.path;
+  if (Play.drawing.path.length > 1) {
+    Play.loose[Play.drawing.id] = Play.drawing.path;
+    Play.looseFrom[Play.drawing.id] = !!Play.drawing.fromPhone;
+  }
   Play.drawing = null;
   updateFill();
   requestDraw();
@@ -261,7 +291,19 @@ function step(n) {
   if (path.length >= 2 && same(path[path.length - 2], n)) { path.pop(); return true; }
   const own = path.findIndex((p) => same(p, n));
   if (own >= 0) { path.length = own + 1; return true; }
-  if (isPhone(n)) {
+  if (d.fromPhone) {   // drawn from the phone: it ends on its own charger and is stored charger -> phone like any cable
+    if (o) {
+      Play.paths[d.id] = path.concat([{ x: n.x, y: n.y }]).reverse();
+      Play.drawing = null;
+      onConnect(d.id);
+      return false;
+    }
+    if (isPhone(n)) return false;
+  } else if (isPhone(n)) {
+    if (Play.pid && phoneColorAt(n) !== d.id) {
+      if (performance.now() - Play.errAt > 900) { setTip(t("matchColor"), true); sfx("error"); Play.errAt = performance.now(); }
+      return false;
+    }
     Play.paths[d.id] = path.concat([{ x: n.x, y: n.y }]);
     Play.drawing = null;
     onConnect(d.id);
@@ -281,12 +323,14 @@ function step(n) {
 
 function onConnect(id) {
   delete Play.loose[id];
+  delete Play.looseFrom[id];
   updateFill();
   sfx("connect");
   const end = Play.paths[id][Play.paths[id].length - 1];
   burst(end.x, end.y, [CABLE_HEX[id], "#FFFFFF"], 16);
   if (Play.idx < 2) setTip(Play.idx === 1 ? t("tipFill") : "");
   checkWin();
+  Tutorial.onConnected();
 }
 
 /* ── power-ups ── */
@@ -308,7 +352,7 @@ function refreshTray() {
 function usePowerup(type) {
   if (Play.won || Play.over || Play.paused) return;
   if (Play.idx + 1 < PU_UNLOCK[type]) { UI.toast(t("locked", { n: PU_UNLOCK[type] })); return; }
-  if (type === "reset") { Play.paths = {}; Play.loose = {}; Play.drawing = null; updateFill(); sfx("swoosh"); requestDraw(); return; }
+  if (type === "reset") { Play.paths = {}; Play.loose = {}; Play.looseFrom = {}; Play.drawing = null; updateFill(); sfx("swoosh"); requestDraw(); return; }
   if (type === "bomb" && Play.bombMode) { Play.bombMode = false; refreshTray(); requestDraw(); return; }
   if (!G.pu[type]) { UI.openBuy(type); return; }
 
@@ -386,13 +430,13 @@ function roundRect(ctx, x, y, w, h, r) {
 
 /* The empty cells never change during a level: draw them once into an offscreen canvas. */
 function boardBackground() {
-  const c = Play.cell, W = Play.canvas.width;
+  const c = Play.cell;
   const bg = document.createElement("canvas");
-  bg.width = bg.height = W;
+  bg.width = Play.canvas.width; bg.height = Play.canvas.height;
   const g = bg.getContext("2d");
   const gap = c * 0.06, r = c * 0.2;
-  for (let y = 0; y < Play.n; y++) {
-    for (let x = 0; x < Play.n; x++) {
+  for (let y = 0; y < Play.h; y++) {
+    for (let x = 0; x < Play.w; x++) {
       const px = x * c + gap, py = y * c + gap, s = c - gap * 2;
       g.fillStyle = "#161D57";
       roundRect(g, px, py + c * 0.035, s, s, r); g.fill();
@@ -425,7 +469,7 @@ function drawCable(ctx, path, hex, live) {
   if (path.length < 2) return;
   const c = Play.cell;
   const pts = path.map((p) => [p.x * c + c / 2, p.y * c + c / 2]);
-  const rad = c * 0.32;
+  const rad = c * 0.2;   // tight corners: the cable reads as straight runs through square centres
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.shadowColor = hex; ctx.shadowBlur = c * (live ? 0.25 : 0.5);
@@ -477,7 +521,7 @@ function draw() {
     const k = (now - Play.flash.t0) / 900;
     if (k < 1) {
       ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = "#fff"; ctx.lineWidth = c * 0.3; ctx.lineCap = "round";
-      strokePath(ctx, Play.flash.path.map((p) => [p.x * c + c / 2, p.y * c + c / 2]), c * 0.32);
+      strokePath(ctx, Play.flash.path.map((p) => [p.x * c + c / 2, p.y * c + c / 2]), c * 0.2);
       ctx.restore(); animating = true;
     } else Play.flash = null;
   }
@@ -496,8 +540,17 @@ function draw() {
     sprite(ctx, "charger-" + CABLE_COLORS[o.id] + (Play.paths[o.id] ? "-on" : ""), o.x, o.y, 1.25);
   });
 
-  Play.phones.forEach((ph) => {
-    const face = Play.won || phoneCharged(ph) ? "phone-full" : Play.battery < 30 ? "phone-low" : "phone-mid";
+  if (Play.pid) {   // colour-matched levels: each phone's square glows in its colour so pairs read at a glance
+    ctx.save();
+    Play.phones.forEach((ph, k) => ph.forEach((p) => {
+      ctx.fillStyle = CABLE_HEX[Play.pid[k]]; ctx.globalAlpha = 0.34;
+      roundRect(ctx, p.x * c + c * 0.08, p.y * c + c * 0.08, c * 0.84, c * 0.84, c * 0.2); ctx.fill();
+    }));
+    ctx.restore();
+  }
+  Play.phones.forEach((ph, k) => {
+    const look = Play.won || phoneCharged(ph) ? "full" : Play.battery < 30 ? "low" : "mid";
+    const face = Play.pid ? "phone-" + CABLE_COLORS[Play.pid[k]] + "-" + look : "phone-" + look;
     if (ph.length === 1) { sprite(ctx, face, ph[0].x, ph[0].y, 1.02); return; }
     const im = SPR[face], top = Math.min(ph[0].y, ph[1].y), s = c * 2.1;   // the big phone spans two stacked squares
     if (im && im.naturalWidth) ctx.drawImage(im, ph[0].x * c + (c - s) / 2, top * c + (2 * c - s) / 2, s, s);

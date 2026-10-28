@@ -2,6 +2,34 @@
    the first time a new idea appears, and a popup for each power-up as it unlocks. G.seen remembers what was shown. */
 const PU_INTRO_ORDER = ["hint", "powerbank", "bomb", "freeze"];
 
+/* The welcome cards on a first launch, before the guided first level: how to play, then the player's name. */
+const Intro = {
+  step: 0,
+  open() {
+    this.step = 0;
+    document.getElementById("introName").value = G.profile.name === "Player" ? "" : G.profile.name;
+    this.paint();
+    UI.open("intro");
+  },
+  paint() {
+    document.querySelectorAll("#pop-intro .intro-slide").forEach((s, i) => s.classList.toggle("on", i === this.step));
+    document.querySelectorAll("#pop-intro .intro-dots i").forEach((d, i) => d.classList.toggle("on", i === this.step));
+    document.getElementById("btnIntroNext").textContent = t(this.step === 2 ? "letsPlay" : "next");
+  },
+  next() {
+    if (this.step < 2) { this.step++; this.paint(); sfx("swoosh"); return; }
+    this.finish();
+  },
+  finish() {
+    const name = document.getElementById("introName").value.trim().slice(0, 14);
+    if (name) G.profile.name = name;
+    G.seen.intro = true;
+    save();
+    UI.close();
+    if (startLevel(0) === false) UI.show("home");
+  },
+};
+
 const Tutorial = {
   demo: null,       // { id, path, t0 } while the finger shows the way on the guided level
   idleTimer: 0,
@@ -20,7 +48,7 @@ const Tutorial = {
     const key = i === 1 ? "l2"
       : first((M) => phonesOf(M).length > 1) ? "phones"
       : first((M) => phonesOf(M).some((ph) => ph.length > 1)) ? "tall" : null;
-    if (key && !G.seen[key]) { this.coach(t({ l2: "coachL2", phones: "tipPhones", tall: "tipBigPhone" }[key]), true); this.mark(key); }
+    if (key && !G.seen[key]) { this.coach(t({ l2: L.pid ? "coachMatch" : "coachL2", phones: "tipPhones", tall: "tipBigPhone" }[key]), true); this.mark(key); }
     const pu = PU_INTRO_ORDER.find((p) => i > 0 && i + 1 >= PU_UNLOCK[p] && !G.seen["pu-" + p] && (p !== "bomb" || L.walls.length));
     if (pu) setTimeout(() => { if (UI.current === "game" && Play.idx === i && !UI.popup) this.introPowerup(pu); }, 450);
   },
@@ -54,6 +82,12 @@ const Tutorial = {
     this.idleSoon(2600);
   },
 
+  /* One colour done on the guided level: show the way for the next one. */
+  onConnected() {
+    if (!this.guided || Play.won) return;
+    if (Play.level.outlets.some((o) => !Play.paths[o.id])) { this.coach(t("tutNext")); this.idleSoon(1100); }
+  },
+
   onWin() {
     if (!this.guided) return;
     this.stopDemo();
@@ -72,7 +106,7 @@ const Tutorial = {
   },
 
   startDemo() {
-    const L = Play.level, o = L.outlets[0];
+    const L = Play.level, o = L.outlets.find((q) => !Play.paths[q.id]) || L.outlets[0];
     const path = L.sol[o.id].map(([x, y]) => ({ x, y }));
     const last = path[path.length - 1], to = L.to && L.to[o.id];
     path.push(to ? { x: to[0], y: to[1] } : Play.phone.find((p) => Math.abs(p.x - last.x) + Math.abs(p.y - last.y) === 1));

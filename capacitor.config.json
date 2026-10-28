@@ -1,6 +1,6 @@
 {
-  "appId": "com.kemegames.chargeup",
-  "appName": "Charge Up",
+  "appId": "com.kemegames.plugandcharge",
+  "appName": "Plug & Charge",
   "webDir": "www",
   "server": { "androidScheme": "https" },
   "plugins": {
