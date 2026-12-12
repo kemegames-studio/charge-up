@@ -40,6 +40,7 @@ function startLevel(i) {
     last: performance.now(), particles: [], flash: null,
   });
   document.getElementById("gameLevel").textContent = t("level", { n: i + 1 });
+  GA.track("level_start", { level: i + 1 });
   const first = (test) => test(L) && !LEVELS.some((M, j) => j < i && test(M));
   const firstBig = first((M) => phonesOf(M).some((ph) => ph.length > 1));
   const firstPhones = first((M) => phonesOf(M).length > 1);
@@ -144,6 +145,8 @@ function checkWin() {
   const reward = awardLevel(Play.idx, Play.battery);
   reward.event = addEventStars(reward.stars);
   trackWin(reward, Play.battery, Play.level.outlets.length);
+  GA.track("level_complete", { level: Play.idx + 1, stars: reward.stars || 0, battery: Math.round(Play.battery) });
+  GA.highest(Play.idx + 1);
   Play.phones.forEach((ph) => burst(ph[0].x, ph[0].y, ["#FFD23F", "#34D058", "#FFFFFF"], Math.ceil(36 / Play.phones.length)));
   requestDraw();
   sfx("win");
@@ -152,6 +155,7 @@ function checkWin() {
 
 function outOfPower() {
   Play.over = true;
+  GA.track("level_fail", { level: Play.idx + 1 });
   Play.drawing = null;
   requestDraw();
   sfx("fail");

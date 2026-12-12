@@ -28,4 +28,6 @@ window.addEventListener("load", async () => {
   else if (!G.seen.intro) Intro.open();   // first launch: welcome cards, then the guided first level
   else if (startLevel(0) === false) UI.show("home");
   initAds();
+  Billing.onChange(() => { if (UI.current === "shop") Shop.render(); UI.refreshFloats && UI.refreshFloats(); });   // prices loaded / items delivered
+  Billing.init();
 });

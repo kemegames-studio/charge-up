@@ -1,4 +1,4 @@
-/* Shop: power-ups bought with coins, plus the real-money offers (shown, not sold until Play Billing is added). */
+/* Shop: power-ups bought with coins, plus the real-money offers sold through Google Play Billing (billing.js). */
 const COIN_PACKS = [
   { coins: 100, price: "$0.99" },
   { coins: 250, price: "$1.99" },
@@ -26,7 +26,8 @@ const Shop = {
     let html = '<h2 class="sec-title">' + t("specialOffer") + "</h2>" +
       '<div class="card offer-card">' + noAdsBadge() +
       '<div class="txt"><b>' + t("noAds") + "</b><small>" + t("noAdsSub") + "</small></div>" +
-      '<button class="pill green sm" data-money>' + NO_ADS_PRICE + "</button></div>";
+      (Billing.owned("no_ads") || G.noAds ? '<button class="pill green sm" disabled>' + t("owned2") + "</button></div>"
+        : '<button class="pill green sm" data-product="no_ads">' + Billing.price("no_ads") + "</button></div>");
 
     html += '<h2 class="sec-title">' + t("powerups") + '</h2><div class="shop-grid2">';
     ["hint", "powerbank", "freeze", "bomb"].forEach((type) => {
@@ -43,13 +44,13 @@ const Shop = {
         (p.tag ? '<span class="tag">' + t(p.tag) + "</span>" : "") +
         '<div class="pile">' + art + "</div>" +
         "<b>" + p.coins.toLocaleString() + '</b><span class="bonus">' + (p.bonus ? "+" + p.bonus + " bonus" : "") + "</span>" +
-        '<button class="pill green sm" data-money>' + p.price + "</button></div>";
+        '<button class="pill green sm" data-product="' + COIN_PRODUCT_IDS[i] + '">' + Billing.price(COIN_PRODUCT_IDS[i]) + "</button></div>";
     });
     html += "</div>";
     body.innerHTML = html;
 
     body.querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", () => UI.openBuy(b.dataset.buy)));
-    body.querySelectorAll("[data-money]").forEach((b) => b.addEventListener("click", () => UI.open("info")));
+    body.querySelectorAll("[data-product]").forEach((b) => b.addEventListener("click", () => Billing.buy(b.dataset.product)));
   },
 
   pile(i) {

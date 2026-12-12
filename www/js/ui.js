@@ -182,11 +182,16 @@ const UI = {
     const offer = offerPhase();
     document.getElementById("offerContents").innerHTML = rewardChips({ coins: 2000, pu: { hint: 3, bomb: 3, powerbank: 2, freeze: 2 } });
     document.getElementById("offerPopTimer").textContent = t("offerEnds", { t: fmtCountdown(offer.msLeft) });
+    document.getElementById("offerBuy").innerHTML = "<s>$9.99</s> " + Billing.price("special_offer");
     this.open("offer");
   },
   openNoAds() {
     document.getElementById("noAdsContents").innerHTML = '<span class="chip"><img src="img/meta/noads.webp" alt="">' + t("noAdsItem") + "</span>" +
       rewardChips({ coins: 1000, pu: { hint: 2, bomb: 2, powerbank: 2, freeze: 2 } });
+    const b = document.getElementById("noAdsBuy");
+    const have = Billing.owned("noads_bundle");
+    b.disabled = have;
+    b.textContent = have ? t("owned2") : Billing.price("noads_bundle");
     this.open("noads");
   },
 
@@ -385,7 +390,7 @@ const UI = {
       this.toast(t("reward") + ": " + rewardText(r));
       this.refreshFloats(); this.openDaily();
     });
-    document.querySelectorAll("#pop-offer [data-money], #pop-noads [data-money]").forEach((b) => b.addEventListener("click", () => this.open("info")));
+    document.querySelectorAll("#pop-offer [data-product], #pop-noads [data-product]").forEach((b) => b.addEventListener("click", () => Billing.buy(b.dataset.product)));
     on("setMusic", (e) => { soundSettings.bgm = e.target.checked; save(); soundSettings.bgm ? startMusic() : stopBgm(0.3); });
     on("setSound", (e) => { soundSettings.sfx = e.target.checked; save(); });
     document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => this.setLang(b.dataset.lang)));
